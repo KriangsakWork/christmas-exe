@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Christmas.exe · Project by Golf</title>
-<meta name="claude:search" content="A looping 10-second canvas animation of a rotating 3D Christmas tree built from ASCII glyphs. The tree grows, gets a gold ribbon, lights and a star, larger gifts drop and orbit the base and a pixel-art sleigh flies past, while a code panel types out the steps live. Dark background with falling snow. Press R to restart.">
+<meta name="claude:search" content="A looping 10-second canvas animation of a rotating 3D Christmas tree built from ASCII glyphs. The tree grows, gets a gold ribbon, lights and a star, larger 3D gifts drop, turn and orbit the base and a pixel-art sleigh flies past, while a code panel types out the steps live. Dark background with falling snow. Press R to restart.">
 
 <style>
   html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #000; }
@@ -300,22 +300,64 @@ function positionPresents(t) {
     const depth = Math.sin(angle) * gift.radius / 260;
     const perspective = 1 / (1 - depth * .10);
     return {
-      ...gift, depth, x: 320 + Math.cos(angle) * gift.radius * perspective,
+      ...gift, depth, yaw: rotation + gift.angle, x: 320 + Math.cos(angle) * gift.radius * perspective,
       y: 1238 + depth * 30, size: gift.size * perspective
     };
   }).sort((a, b) => a.depth - b.depth);
 }
 
-const boxArt = [
-  "  3 3  ",
-  "   3   ",
-  "2223222",
-  "1113111",
-  "1113111",
-  "3333333",
-  "1113111",
-  "1113111"
+// Corner order follows the outside of each face, so back faces can be culled.
+const giftFaces = [
+  { corners: [[-1,1,1], [1,1,1], [1,0,1], [-1,0,1]], shade: .08 },
+  { corners: [[1,1,1], [1,1,-1], [1,0,-1], [1,0,1]], shade: .25 },
+  { corners: [[1,1,-1], [-1,1,-1], [-1,0,-1], [1,0,-1]], shade: .13 },
+  { corners: [[-1,1,-1], [-1,1,1], [-1,0,1], [-1,0,-1]], shade: .20 },
+  { corners: [[-1,1,-1], [1,1,-1], [1,1,1], [-1,1,1]], shade: 0, lid: true }
 ];
+
+function drawGiftBox(gift, offset) {
+  const ca = Math.cos(gift.yaw);
+  const sa = Math.sin(gift.yaw);
+  const half = gift.size * 2.85;
+  const boxHeight = gift.size * 5.35;
+  const project = ([x, y, z]) => [
+    gift.x + (x * ca + z * sa) * half,
+    gift.y + offset - y * boxHeight + (z * ca - x * sa) * half * .29
+  ];
+  for (const {corners, shade, lid} of giftFaces) {
+    const [a, b, , d] = corners.map(project);
+    const ux = (b[0] - a[0]) / 7;
+    const uy = (b[1] - a[1]) / 7;
+    const vx = (d[0] - a[0]) / 7;
+    const vy = (d[1] - a[1]) / 7;
+    if (ux * vy - uy * vx <= .01) continue;
+    ctx.save();
+    ctx.transform(ux, uy, vx, vy, a[0], a[1]);
+    ctx.fillStyle = "#161316";
+    ctx.fillRect(0, 0, 7, 7);
+    for (let row = 0; row < 7; row++) {
+      for (let col = 0; col < 7; col++) {
+        const ribbon = col === 3 || (lid && row === 3);
+        ctx.fillStyle = gift.colors[ribbon ? 2 : lid || row === 0 ? 1 : 0];
+        ctx.fillRect(col, row, .93, .93);
+      }
+    }
+    if (shade > 0) {
+      ctx.fillStyle = "rgba(0,0,0," + shade + ")";
+      ctx.fillRect(0, 0, 7, 7);
+    }
+    ctx.restore();
+  }
+
+  const [left, knot, right] = [[-.58, 1.20, 0], [0, 1.04, 0], [.58, 1.20, 0]].map(project);
+  ctx.strokeStyle = gift.colors[2];
+  ctx.lineWidth = gift.size * .24;
+  ctx.beginPath();
+  ctx.moveTo(...left);
+  ctx.lineTo(...knot);
+  ctx.lineTo(...right);
+  ctx.stroke();
+}
 
 function pixelArt(art, colors, x, y, cell) {
   art.forEach((row, dy) => {
@@ -336,8 +378,7 @@ function drawPresents(t, positioned, foreground) {
     const bounce = Math.max(0, 1 - Math.abs((age - .30) / .06)) * 15;
     const offset = -64 * (1 - fall * fall) - bounce;
     ctx.globalAlpha = Math.min(1, age * 12);
-    pixelArt(boxArt, { 1: gift.colors[0], 2: gift.colors[1], 3: gift.colors[2] },
-      gift.x - 3.5 * gift.size, gift.y + offset - 8 * gift.size, gift.size);
+    drawGiftBox(gift, offset);
     if (age > .24 && age < .43) {
       ctx.globalAlpha = 1 - (age - .24) / .19;
       label("*  +  *", gift.x, gift.y + 18, "13px " + mono, "#fad38c", "center");
