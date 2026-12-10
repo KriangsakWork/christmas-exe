@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Christmas.exe · Project by Golf</title>
-<meta name="claude:search" content="A looping 10-second canvas animation of a rotating 3D Christmas tree built from ASCII glyphs. The tree grows, gets a gold ribbon, lights and a star, gifts drop below it and a pixel-art sleigh flies past, while a code panel types out the steps live. Dark background with falling snow. Press R to restart.">
+<meta name="claude:search" content="A looping 10-second canvas animation of a rotating 3D Christmas tree built from ASCII glyphs. The tree grows, gets a gold ribbon, lights and a star, larger gifts drop and orbit the base and a pixel-art sleigh flies past, while a code panel types out the steps live. Dark background with falling snow. Press R to restart.">
 
 <style>
   html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #000; }
@@ -14,7 +14,7 @@
 </head>
 <body>
 <canvas id="scene" width="1080" height="1920"
-  aria-label="Christmas.exe, a project by Golf. An ASCII Christmas tree grows, gifts arrive, and Santa flies past."></canvas>
+  aria-label="Christmas.exe, a project by Golf. An ASCII Christmas tree grows, gifts arrive and orbit the base, and Santa flies past."></canvas>
 <script>
 "use strict";
 
@@ -224,8 +224,12 @@ function drawTreeBase(t) {
   ctx.globalAlpha = 1;
 }
 
+function treeAngle(t) {
+  return t * 1.12;
+}
+
 function drawTree(t) {
-  const a = t * 1.12;
+  const a = treeAngle(t);
   const ca = Math.cos(a);
   const sa = Math.sin(a);
   frontDepth.fill(-Infinity);
@@ -284,10 +288,23 @@ function drawTree(t) {
 }
 
 const presents = [
-  { x: 186, y: 1237, size: 9.5, time: beats.gifts, colors: ["#9d253e", "#dc556c", "#ffd88b"] },
-  { x: 416, y: 1243, size: 8.4, time: beats.gifts + .34, colors: ["#346f63", "#62aa88", "#efd18a"] },
-  { x: 482, y: 1251, size: 6.6, time: beats.gifts + .69, colors: ["#763e88", "#b67ec6", "#f0aec2"] }
+  { angle: 0, radius: 246, size: 14.2, time: beats.gifts, colors: ["#9d253e", "#dc556c", "#ffd88b"] },
+  { angle: tau / 3, radius: 243, size: 12.7, time: beats.gifts + .34, colors: ["#346f63", "#62aa88", "#efd18a"] },
+  { angle: 2 * tau / 3, radius: 251, size: 10.8, time: beats.gifts + .69, colors: ["#763e88", "#b67ec6", "#f0aec2"] }
 ];
+
+function positionPresents(t) {
+  const rotation = treeAngle(t);
+  return presents.filter(gift => t >= gift.time).map(gift => {
+    const angle = gift.angle - rotation;
+    const depth = Math.sin(angle) * gift.radius / 260;
+    const perspective = 1 / (1 - depth * .10);
+    return {
+      ...gift, depth, x: 320 + Math.cos(angle) * gift.radius * perspective,
+      y: 1238 + depth * 30, size: gift.size * perspective
+    };
+  }).sort((a, b) => a.depth - b.depth);
+}
 
 const boxArt = [
   "  3 3  ",
@@ -311,9 +328,9 @@ function pixelArt(art, colors, x, y, cell) {
   });
 }
 
-function drawPresents(t) {
-  for (const gift of presents) {
-    if (t < gift.time) continue;
+function drawPresents(t, positioned, foreground) {
+  for (const gift of positioned) {
+    if ((gift.depth >= 0) !== foreground) continue;
     const age = t - gift.time;
     const fall = Math.min(1, age / .24);
     const bounce = Math.max(0, 1 - Math.abs((age - .30) / .06)) * 15;
@@ -411,7 +428,7 @@ const code = [
   "",
   "# Gifts under the tree",
   "for gift in presents:",
-  "    gift.drop(t)",
+  "    gift.drop_and_orbit(t)",
   "",
   "# Santa flies past",
   "sleigh.take_off(t)",
@@ -508,9 +525,11 @@ function draw(t) {
   ctx.save();
   ctx.translate(layout.tree.x, layout.tree.y);
   ctx.scale(layout.tree.scale, layout.tree.scale);
+  const gifts = positionPresents(t);
   drawTreeBase(t);
+  drawPresents(t, gifts, false);
   drawTree(t);
-  drawPresents(t);
+  drawPresents(t, gifts, true);
   ctx.restore();
   drawCode(t);
 
