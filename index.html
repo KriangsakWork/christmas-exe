@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Christmas.exe · Project by Golf</title>
-<meta name="claude:search" content="A looping 10-second canvas animation of a rotating 3D Christmas tree built from ASCII glyphs. The tree grows, gets a gold ribbon, lights and a star, twinkling 3D gifts drop, turn and orbit the base and a pixel-art sleigh flies past, while a code panel types out the steps live. Dark background with falling snow. Press R to restart.">
+<meta name="claude:search" content="Two 10-second ASCII scenes play in sequence. A snow globe with a snowman and falling snow follows a rotating 3D Christmas tree. The tree grows, gets a gold ribbon, lights and a star, twinkling 3D gifts drop, turn and orbit the base and a pixel-art sleigh flies past, while a code panel types out the steps live. Dark background with falling snow. Press R to restart.">
 
 <style>
   html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #000; }
@@ -14,7 +14,7 @@
 </head>
 <body>
 <canvas id="scene" width="1080" height="1920"
-  aria-label="Christmas.exe, a project by Golf. An ASCII Christmas tree grows, gifts arrive and orbit the base, and Santa flies past."></canvas>
+  aria-label="Christmas.exe, a project by Golf. An ASCII Christmas tree grows, Santa flies past, and a snow globe with a snowman follows."></canvas>
 <script>
 "use strict";
 
@@ -25,6 +25,7 @@ let height = 0;
 let pixelRatio = 1;
 let layout;
 const duration = 10;
+const loopDuration = duration * 2;
 const beats = { trunk: .23, ribbon: 2.58, ornaments: 3.20, lights: 3.40,
   star: 4.63, gifts: 5.18, flight: 6.36, hold: 8.81 };
 const tau = 2 * Math.PI;
@@ -453,6 +454,203 @@ function drawFlight(t) {
   pixelArt(deerArt, flightColors, x + 43 * cell, y - 1.2 * cell + Math.sin(t * 10 + 1.2) * cell, cell);
 }
 
+const globe = { x: 320, y: 819, radius: 277, baseY: 1073 };
+const globeBeats = { glass: .24, body: 1.35, scarf: 2.8, snow: 3.45 };
+const globeSnow = Array.from({ length: 196 }, () => ({
+  x: random() * 2 - 1, y: random(), speed: 22 + random() * 55,
+  phase: random() * tau, layer: random(), glyph: random() < .25 ? "*" : "."
+}));
+
+function smoothStep(t) {
+  const u = Math.max(0, Math.min(1, t));
+  return u * u * (3 - 2 * u);
+}
+
+function drawSnowball(x, y, radius, build) {
+  if (build <= 0) return;
+  ctx.font = "16px " + mono;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  const palette = ["#3d6292", "#638ab1", "#8fb7ce", "#b6d7e4", "#e5f4f7"];
+  for (let iy = -radius; iy <= radius; iy += 10) {
+    if (iy < radius * (1 - 2 * build)) continue;
+    for (let ix = -radius; ix <= radius; ix += 9) {
+      const nx = ix / radius;
+      const ny = iy / radius;
+      const distance = nx * nx + ny * ny;
+      if (distance > 1) continue;
+      const nz = Math.sqrt(1 - distance);
+      const light = Math.max(0, Math.min(1, (nz * .80 - nx * .38 - ny * .43 + .24) * .82));
+      const hash = Math.abs(ix * 31 + iy * 17);
+      const shade = Math.min(4, Math.floor(light * 4.7 + (hash % 9) * .045));
+      ctx.fillStyle = palette[shade];
+      ctx.fillText(".:+*#@"[(hash + shade) % 6], x + ix, y + iy);
+    }
+  }
+}
+
+function drawSnowman(t) {
+  const build = (start, duration) => smoothStep((t - start) / duration);
+  drawSnowball(320, 958, 111, build(globeBeats.body, .60));
+  drawSnowball(320, 833, 86, build(1.78, .59));
+  drawSnowball(320, 720, 64, build(2.10, .60));
+
+  ctx.save();
+  ctx.globalAlpha = build(globeBeats.scarf, .50);
+  ctx.strokeStyle = "#ad7754";
+  ctx.lineWidth = 5;
+  for (const flip of [-1, 1]) {
+    ctx.save();
+    ctx.translate(320, 0);
+    ctx.scale(flip, 1);
+    ctx.beginPath();
+    ctx.moveTo(73, 840);
+    ctx.lineTo(132, 801);
+    ctx.lineTo(147, 782);
+    ctx.moveTo(128, 804);
+    ctx.lineTo(153, 801);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  for (const [x, y] of [[304,706], [345,706], [319,841], [320,886], [319,937]]) {
+    ctx.fillStyle = "#182a45";
+    ctx.beginPath();
+    ctx.arc(x, y, 7, 0, tau);
+    ctx.fill();
+    ctx.fillStyle = "#a9c9df";
+    ctx.fillRect(x - 3, y - 4, 3, 3);
+  }
+  ctx.fillStyle = "#ffb572";
+  ctx.beginPath();
+  ctx.moveTo(325, 718);
+  ctx.lineTo(364, 729);
+  ctx.lineTo(324, 732);
+  ctx.fill();
+  label(". . .", 319, 749, "19px " + mono, "#233951", "center");
+
+  ctx.fillStyle = "#9b354e";
+  ctx.fillRect(259, 772, 124, 22);
+  ctx.fillRect(353, 786, 26, 55);
+  ctx.fillStyle = "#e57f8b";
+  for (let i = 0; i < 8; i++) ctx.fillRect(263 + i * 15, 777, 10, 5);
+  ctx.fillRect(359, 828, 17, 4);
+  ctx.fillRect(359, 835, 17, 4);
+
+  ctx.fillStyle = "#254365";
+  ctx.fillRect(254, 669, 132, 13);
+  ctx.fillRect(280, 613, 80, 57);
+  ctx.fillStyle = "#557398";
+  ctx.fillRect(282, 615, 12, 49);
+  ctx.fillStyle = "#b55c6c";
+  ctx.fillRect(280, 652, 80, 10);
+  ctx.restore();
+}
+
+function drawGlobeSnow(t, foreground) {
+  const elapsed = Math.max(0, t - globeBeats.snow);
+  const fall = smoothStep(elapsed / .9);
+  for (const flake of globeSnow) {
+    if ((flake.layer > .55) !== foreground) continue;
+    const x = globe.x + flake.x * globe.radius * .96 + Math.sin(t * 1.6 + flake.phase) * 22;
+    const y = globe.y - globe.radius + (flake.y * 540 + elapsed * flake.speed) % 540;
+    ctx.globalAlpha = fall * (.29 + flake.layer * .67) * (.72 + .28 * Math.cos(t * 2.5 + flake.phase));
+    label(flake.glyph, x, y, (foreground ? 22 : 14) + "px " + mono, "#e5f6ff", "center");
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawSnowGlobe(t) {
+  const { x, y, radius, baseY } = globe;
+  const build = smoothStep((t - globeBeats.glass) / .92);
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, tau);
+  ctx.clip();
+  const glass = ctx.createRadialGradient(x - 90, y - 102, 20, x, y, radius);
+  glass.addColorStop(0, "#152940");
+  glass.addColorStop(1, "#08131e");
+  ctx.globalAlpha = build;
+  ctx.fillStyle = glass;
+  ctx.fillRect(x - radius, y - radius, 2 * radius, 2 * radius);
+  ctx.globalAlpha = 1;
+  drawGlobeSnow(t, false);
+  ctx.globalAlpha = build;
+  ctx.fillStyle = "#465e77";
+  ctx.beginPath();
+  ctx.ellipse(x, 1088, 244, 41, 0, 0, tau);
+  ctx.fill();
+  ctx.strokeStyle = "#9bbbcc";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+  drawSnowman(t);
+  drawGlobeSnow(t, true);
+  ctx.restore();
+
+  ctx.globalAlpha = build;
+  const rim = ctx.createLinearGradient(72, 620, 563, 1089);
+  rim.addColorStop(0, "#b8ecfc");
+  rim.addColorStop(.48, "#4c789d");
+  rim.addColorStop(1, "#719fb2");
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = rim;
+  ctx.beginPath();
+  ctx.arc(x, y, radius, -Math.PI / 2, -Math.PI / 2 + tau * build);
+  ctx.stroke();
+  ctx.strokeStyle = "#648aab";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(x, y, radius - 10, 0, tau);
+  ctx.stroke();
+  ctx.lineWidth = 7;
+  ctx.lineCap = "round";
+  ctx.strokeStyle = "#91bfd4";
+  ctx.beginPath();
+  ctx.arc(x, y, radius - 24, 3.67, 4.22);
+  ctx.stroke();
+  ctx.lineCap = "butt";
+  label("+", 144, 664, "26px " + mono, "#e6f8ff", "center");
+  label("+", 525, 970, "21px " + mono, "#98b8d2", "center");
+
+  const base = ctx.createLinearGradient(116, baseY, 524, baseY + 105);
+  base.addColorStop(0, "#192d49");
+  base.addColorStop(.53, "#324765");
+  base.addColorStop(1, "#172b45");
+  ctx.fillStyle = base;
+  ctx.strokeStyle = "#8a8290";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(100, baseY + 7, 440, 111, 17);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = "#53637c";
+  ctx.beginPath();
+  ctx.roundRect(109, baseY, 422, 20, 7);
+  ctx.fill();
+  rule(126, baseY + 31, 514, "#657189");
+  rule(126, baseY + 94, 514, "#aa9580");
+  label("✦", 320, baseY + 77, "34px " + mono, "#e8c893", "center");
+  ctx.globalAlpha = 1;
+  label("SCENE 02", 70, 1362, "16px " + mono, "#8ea7ba");
+  label("SNOW GLOBE", 70, 1399, "26px " + mono, "#edf6ff");
+  label("SNOWFALL", 350, 1362, "16px " + mono, "#8ea7ba");
+  label(t >= globeBeats.snow ? "ACTIVE" : "PENDING", 350, 1399, "26px " + mono, "#edf6ff");
+}
+
+const globeCode = [
+  "# Build a snow globe", "globe = GlassSphere()", "globe.trace_rim(t)", "",
+  "# Stack the snowman", "for ball in snowman:", "    ball.form(t)", "",
+  "snowman.add_scarf()", "snowman.add_hat()", "",
+  "# Start the snowfall", "snow = Snowfall()", "globe.keep_inside(snow)", "",
+  "for flake in snow:", "    flake.drift(t)", "", "scene.hold()"
+];
+const globeCues = [
+  [0, 0], [globeBeats.glass, 1], [.75, 2], [1.19, 5], [globeBeats.body, 6],
+  [globeBeats.scarf, 8], [3.12, 9], [globeBeats.snow, 12],
+  [4.22, 13], [5.55, 15], [6.3, 16], [8.6, 18], [duration, 18]
+];
+
 const code = [
   "# Seed the scene",
   "scene = Scene(120)",
@@ -500,14 +698,19 @@ const cues = [
   [duration, 35]
 ];
 
-const tokens = code.map(line => Array.from(line.matchAll(/#[^\n]*|"[^"]*"|\b(?:for|in)\b|\b\d+\b|\.[a-z_]+|./g), m => ({
+function highlight(sourceLines) {
+  return sourceLines.map(line => Array.from(line.matchAll(/#[^\n]*|"[^"]*"|\b(?:for|in)\b|\b\d+\b|\.[a-z_]+|./g), m => ({
   text: m[0], index: m.index,
   color: m[0][0] === "#" ? "#829b9b" : m[0][0] === '"' ? "#f2be78" :
     /^(for|in)$/.test(m[0]) ? "#eda7bf" : /^\d+$/.test(m[0]) ? "#efc385" :
     m[0][0] === "." ? "#9adcb6" : "#d4e1dd"
 })));
+}
 
-function drawCode(t) {
+const treeScript = { file: "winter.py", code, cues, tokens: highlight(code) };
+const globeScript = { file: "snowglobe.py", code: globeCode, cues: globeCues, tokens: highlight(globeCode) };
+
+function drawCode(t, {file, code, cues, tokens}) {
   const { x, y, width, height } = layout.panel;
   // The wider panels use larger code type. The line-height cap keeps short screens readable.
   const fontSize = Math.min(27, Math.max(12, width / 23), height / 9.5);
@@ -526,7 +729,7 @@ function drawCode(t) {
   ctx.beginPath();
   ctx.arc(x + 18, y + head / 2, 3.5, 0, tau);
   ctx.fill();
-  label("winter.py", x + 32, y + head / 2 + 4, Math.min(19, fontSize) + "px " + mono, "#d7e6df");
+  label(file, x + 32, y + head / 2 + 4, Math.min(19, fontSize) + "px " + mono, "#d7e6df");
   label("LIVE", x + width - 16, y + head / 2 + 4, Math.min(14, fontSize) + "px " + mono,
     "#9ab2a7", "right");
   ctx.save();
@@ -574,24 +777,34 @@ function drawCode(t) {
 function draw(t) {
   ctx.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
   sceneBackground(t);
-  drawFlight(t);
+  const snowScene = t >= duration;
+  const sceneTime = t % duration;
+  if (!snowScene) drawFlight(sceneTime);
   ctx.save();
   ctx.translate(layout.tree.x, layout.tree.y);
   ctx.scale(layout.tree.scale, layout.tree.scale);
-  const gifts = positionPresents(t);
-  drawTreeBase(t);
-  drawPresents(t, gifts, false);
-  drawTree(t);
-  drawPresents(t, gifts, true);
+  if (snowScene) {
+    drawSnowGlobe(sceneTime);
+  } else {
+    const gifts = positionPresents(sceneTime);
+    drawTreeBase(sceneTime);
+    drawPresents(sceneTime, gifts, false);
+    drawTree(sceneTime);
+    drawPresents(sceneTime, gifts, true);
+  }
   ctx.restore();
-  drawCode(t);
+  drawCode(sceneTime, snowScene ? globeScript : treeScript);
+
+  const fade = Math.max(1 - smoothStep(sceneTime / .22), smoothStep((sceneTime - (duration - .24)) / .24));
+  ctx.fillStyle = "rgba(0,0,0," + fade * .84 + ")";
+  ctx.fillRect(0, 0, width, height);
 
   const { margin, bottom } = layout;
   const lineWidth = width - margin * 2;
   rule(margin, bottom, width - margin, "#263437");
   ctx.fillStyle = "#9bd5b1";
-  ctx.fillRect(margin, bottom, lineWidth * t / duration, 1.5);
-  label(t.toFixed(2).padStart(5, "0") + " / " + duration + ".00 s",
+  ctx.fillRect(margin, bottom, lineWidth * t / loopDuration, 1.5);
+  label(t.toFixed(2).padStart(5, "0") + " / " + loopDuration + ".00 s",
     width - margin, bottom + 17, "11px " + mono, "#93aaa2", "right");
 }
 
@@ -600,7 +813,7 @@ resize();
 
 let playbackStart = performance.now();
 function tick(now) {
-  draw(((now - playbackStart) / 1000 + duration) % duration);
+  draw(((now - playbackStart) / 1000 + loopDuration) % loopDuration);
   requestAnimationFrame(tick);
 }
 window.addEventListener("keydown", event => {
