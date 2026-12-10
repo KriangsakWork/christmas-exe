@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Christmas.exe · Project by Golf</title>
-<meta name="claude:search" content="Two 10-second ASCII scenes play in sequence. A twinkling snow globe with an ASCII snowman and shimmering snow follows a rotating 3D Christmas tree. The tree grows, gets a gold ribbon, lights and a star, twinkling 3D gifts drop, turn and orbit the base and a pixel-art sleigh flies past, while a code panel types out the steps live. Dark background with falling snow. Press R to restart.">
+<meta name="claude:search" content="Two 10-second ASCII scenes play in sequence. A rotating 3D ASCII snowman inside a glyph snow globe with falling snow follows a rotating 3D Christmas tree. The tree grows, gets a gold ribbon, lights and a star, 3D ASCII gifts drop and orbit the base and a glyph sleigh flies past, while a code panel types out the steps live. Dark background with falling snow. Press R to restart.">
 
 <style>
   html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #000; }
@@ -32,12 +32,18 @@ const tau = 2 * Math.PI;
 const mono = 'ui-monospace, "Cascadia Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace';
 const glyphs = ".:+*#@ox";
 const green = ["#3e8a62", "#4db37b", "#72d298", "#b1e7ab"];
-const colors = [...green, "#a9754e", "#efb75e", "#f4dd9e", "#f38b99", "#ffbd92", "#e5f7e1"];
-const grid = { x: -25, y: 437, w: 10, h: 13, columns: 69, rows: 65 };
+// Palette indices: 0-3 greens, 4 brown, 5 gold, 6 pale gold, 7 pink, 8 peach, 9 mint,
+// 10/11 red, 12/21 teal, 13/22 purple, 14 cream, 15 ice, 16 snow, 17 coal, 18 carrot,
+// 19 frost, 20 navy.
+const colors = [...green, "#a9754e", "#efb75e", "#f4dd9e", "#f38b99", "#ffbd92", "#e5f7e1",
+  "#ef5a6f", "#a8324b", "#2f8a72", "#7d4a99", "#fff1d3", "#8fb7ce", "#e8f6fa", "#3a4a66",
+  "#ffa45e", "#b6d7e4", "#3f659a", "#68d1a9", "#c792df"];
+const softGlow = new Set([0, 1, 2, 3, 4, 11, 12, 13, 17, 20]);
+const grid = { x: -25, y: 437, w: 10, h: 13, columns: 69, rows: 68 };
 const gridSize = grid.columns * grid.rows;
 const frontDepth = new Float32Array(gridSize);
-const frontPoint = new Int32Array(gridSize);
-const frontFloat = new Float32Array(gridSize);
+const frontRef = new Array(gridSize);
+const frontBright = new Float32Array(gridSize);
 const points = [];
 let seed = 120;
 
@@ -128,7 +134,7 @@ colors.forEach((color, row) => {
   [...glyphs].forEach((glyph, col) => {
     const x = (col + 0.5) * spriteSize;
     const y = (row + 0.5) * spriteSize;
-    atlasCtx.shadowBlur = row >= 5 ? 9 : 4;
+    atlasCtx.shadowBlur = softGlow.has(row) ? 4 : 9;
     atlasCtx.shadowColor = color;
     atlasCtx.fillStyle = color;
     atlasCtx.fillText(glyph, x, y);
@@ -213,58 +219,181 @@ function sceneBackground(t) {
     'italic ' + titleSize + 'px Georgia, "Times New Roman", serif', "#f2e9d4");
 }
 
-function drawTreeBase(t) {
-  const underTree = Math.min(1, t);
-  ctx.globalAlpha = underTree;
-  for (let i = 0; i < 4; i++) {
-    ctx.strokeStyle = ["#233b34", "#1a3229", "#16271f", "#101f19"][i];
-    ctx.beginPath();
-    ctx.ellipse(320, 1241 + 9 * i, 178 + 32 * i, 14 + 5 * i, 0, 0, tau);
-    ctx.stroke();
+// ---- Shared ASCII renderer -------------------------------------------------
+// Every object in both scenes is a cloud of glyph points. Each frame the points
+// are projected into one character grid; the nearest point wins its cell, then
+// every cell is drawn as a glowing glyph. The tree, gifts, snowman and globe all
+// go through this, so they share one look and hide one another correctly.
+let projX = 0;
+let projY = 0;
+let projZ = 0;
+
+function clearGrid() {
+  frontDepth.fill(-Infinity);
+  frontRef.fill(null);
+}
+
+function plot(sx, sy, depth, ref, bright) {
+  const col = Math.floor((sx - grid.x) / grid.w);
+  const row = Math.floor((sy - grid.y) / grid.h);
+  if (col < 0 || col >= grid.columns || row < 0 || row >= grid.rows) return;
+  const cell = row * grid.columns + col;
+  if (depth <= frontDepth[cell]) return;
+  frontDepth[cell] = depth;
+  frontRef[cell] = ref;
+  frontBright[cell] = bright;
+}
+
+function flushGrid() {
+  let visible = 0;
+  for (let i = 0; i < gridSize; i++) {
+    const ref = frontRef[i];
+    if (!ref) continue;
+    sprite(ref.glyph, ref.color, grid.x + (i % grid.columns + 0.5) * grid.w,
+      grid.y + (Math.floor(i / grid.columns) + 0.5) * grid.h, frontBright[i]);
+    visible++;
   }
   ctx.globalAlpha = 1;
+  return visible;
+}
+
+function twinkle(t, phase, speed = 5.4) {
+  return Math.pow(.5 + .5 * Math.sin(t * speed + phase), 7);
+}
+
+// ---- Scene 01: tree ----------------------------------------------------------
+// Tree space: radius 1 = 308 px, height 1 = 627 px. `tilt` lifts or drops the
+// front of a ring; the tree keeps its original value, the ground objects look
+// down on their tops.
+function projectTree(x, y, z, ca, sa, tilt = 54) {
+  const rx = x * ca + z * sa;
+  projZ = -x * sa + z * ca;
+  const s = 1 / (1 - projZ * 0.18);
+  projX = 320 + rx * 308 * s;
+  projY = 1199 - (y * 627 + projZ * tilt) * s;
 }
 
 function treeAngle(t) {
   return t * 1.12;
 }
 
-function drawTree(t) {
+const groundTilt = -38;
+const floorRings = [];
+for (let ring = 0; ring < 4; ring++) {
+  const r = .66 + ring * .12;
+  const n = Math.round(130 * r);
+  for (let i = 0; i < n; i++) {
+    const a = i / n * tau;
+    floorRings.push({ x: r * Math.cos(a), y: -.07, z: r * Math.sin(a),
+      color: ring < 2 ? 0 : 4, glyph: (i + ring) % 4 === 0 ? 1 : 0, ring });
+  }
+}
+
+const giftBase = -.07;
+const presents = [
+  { angle: .35, radius: .84, size: 1, time: beats.gifts, paper: [11, 10] },
+  { angle: .35 + tau / 3, radius: .82, size: .9, time: beats.gifts + .34, paper: [12, 21] },
+  { angle: .35 + 2 * tau / 3, radius: .85, size: .78, time: beats.gifts + .69, paper: [13, 22] }
+];
+
+for (const gift of presents) {
+  const half = .155 * gift.size;
+  const tall = .118 * gift.size;
+  const yaw = gift.angle + .55;
+  const cy = Math.cos(yaw);
+  const sy = Math.sin(yaw);
+  gift.cx = gift.radius * Math.cos(gift.angle);
+  gift.cz = gift.radius * Math.sin(gift.angle);
+  gift.points = [];
+  const add = (u, v, w, nu, nw, color, glyph, sparkle, priority = 0, lid = false) => {
+    const lx = u * half;
+    const lz = w * half;
+    gift.points.push({
+      x: gift.cx + lx * cy + lz * sy, y: giftBase + v * tall, z: gift.cz - lx * sy + lz * cy,
+      nx: nu * cy + nw * sy, nz: -nu * sy + nw * cy, lid,
+      color, glyph, sparkle, priority, phase: u * 9.1 + v * 13.7 + w * 5.3 + gift.angle
+    });
+  };
+  const across = 22;
+  const up = 12;
+  const sides = [[s => [s, 1], 0, 1], [s => [1, -s], 1, 0], [s => [-s, -1], 0, -1], [s => [-1, s], -1, 0]];
+  for (const [place, nu, nw] of sides) {
+    for (let i = 0; i <= across; i++) {
+      for (let j = 0; j <= up; j++) {
+        const s = -1 + 2 * i / across;
+        const [u, w] = place(s);
+        const ribbon = Math.abs(s) < .17;
+        const edge = Math.abs(s) > .91 || j === up;
+        const stripe = (i + 2 * j) % 7 === 0;
+        add(u, j / up, w, nu, nw,
+          ribbon ? 5 : edge || stripe ? gift.paper[1] : gift.paper[0],
+          ribbon ? 4 : edge ? 4 : stripe ? 3 : (i + j) % 2 ? 7 : 2, ribbon);
+      }
+    }
+  }
+  for (let i = 0; i <= across; i++) {
+    for (let k = 0; k <= across; k++) {
+      const u = -1 + 2 * i / across;
+      const w = -1 + 2 * k / across;
+      const ribbon = Math.abs(u) < .17 || Math.abs(w) < .17;
+      add(u, 1, w, 0, 0, ribbon ? 5 : gift.paper[1],
+        ribbon ? 4 : (i + k) % 3 === 0 ? 3 : 2, ribbon, 0, true);
+    }
+  }
+  for (let i = 0; i < 36; i++) {
+    const a = i / 36 * tau;
+    for (const side of [-1, 1]) {
+      add(side * (.36 + .3 * Math.cos(a)), 1.22 + .2 * Math.sin(a), 0, 0, 1, 6, 6, true, .03, true);
+    }
+  }
+}
+
+function drawTreeScene(t) {
   const a = treeAngle(t);
   const ca = Math.cos(a);
   const sa = Math.sin(a);
-  frontDepth.fill(-Infinity);
-  frontPoint.fill(-1);
-  for (let i = 0; i < points.length; i++) {
-    const p = points[i];
+  clearGrid();
+
+  const ground = Math.min(1, t);
+  for (const p of floorRings) {
+    projectTree(p.x, p.y, p.z, ca, sa, groundTilt);
+    plot(projX, projY, projZ - 4, p, ground * (.30 - p.ring * .045 + .10 * projZ));
+  }
+
+  for (const p of points) {
     if (p.reveal > t) continue;
-    const x = p.x * ca + p.z * sa;
-    const z = -p.x * sa + p.z * ca;
-    const scale = 1 / (1 - z * 0.18);
-    const sx = 320 + x * 308 * scale;
-    const sy = 1199 - (p.y * 627 + z * 54) * scale;
-    const col = Math.floor((sx - grid.x) / grid.w);
-    const row = Math.floor((sy - grid.y) / grid.h);
-    if (col < 0 || col >= grid.columns || row < 0 || row >= grid.rows) continue;
-    const cell = row * grid.columns + col;
-    if (z + p.priority <= frontDepth[cell]) continue;
-    frontDepth[cell] = z + p.priority;
-    frontFloat[cell] = z;
-    frontPoint[cell] = i;
-  }
-  let visible = 0;
-  for (let i = 0; i < gridSize; i++) {
-    if (frontPoint[i] < 0) continue;
-    const p = points[frontPoint[i]];
-    const hue = p.color;
-    const z = frontFloat[i];
+    projectTree(p.x, p.y, p.z, ca, sa);
     const buildGlow = 0.24 * Math.max(0, 1 - (t - p.reveal) * 8);
-    const sparkle = hue === 6 || hue === 9 ? 0.17 * Math.cos(p.phase + 3.9 * t) : 0;
-    const brightness = 0.76 + 0.36 * z + 0.09 * p.y + buildGlow + sparkle;
-    sprite(p.glyph, hue, grid.x + (i % grid.columns + 0.5) * grid.w,
-      grid.y + (Math.floor(i / grid.columns) + 0.5) * grid.h, brightness);
-    visible++;
+    const sparkle = p.color === 6 || p.color === 9 ? 0.17 * Math.cos(p.phase + 3.9 * t) : 0;
+    plot(projX, projY, projZ + p.priority, p, 0.76 + 0.36 * projZ + 0.09 * p.y + buildGlow + sparkle);
   }
+
+  const landings = [];
+  for (const gift of presents) {
+    const age = t - gift.time;
+    if (age < 0) continue;
+    const fall = Math.min(1, age / .24);
+    const bounce = Math.max(0, 1 - Math.abs((age - .30) / .06)) * .024;
+    const lift = .10 * (1 - fall * fall) + bounce;
+    const fade = Math.min(1, age * 12);
+    const glow = .28 * Math.max(0, 1 - age * 2.5);
+    for (const p of gift.points) {
+      projectTree(p.x, p.y + lift, p.z, ca, sa, groundTilt);
+      const light = p.lid ? .12 : .16 * (p.nx * ca + p.nz * sa);
+      const shine = p.sparkle ? .34 * twinkle(t, p.phase) : 0;
+      plot(projX, projY, projZ + p.priority, p, fade * (.74 + .30 * projZ + light + glow + shine));
+    }
+    if (age > .24 && age < .43) {
+      projectTree(gift.cx, giftBase, gift.cz, ca, sa, groundTilt);
+      landings.push([projX, projY + 6, 1 - (age - .24) / .19]);
+    }
+  }
+
+  const visible = flushGrid();
+  for (const [x, y, fade] of landings) {
+    [-22, 0, 22].forEach((dx, i) => sprite(i === 1 ? 2 : 3, 6, x + dx, y, fade));
+  }
+  ctx.globalAlpha = 1;
 
   const starLight = Math.min(1, Math.max(0, (t - beats.star) * 4.5));
   if (starLight > 0) {
@@ -288,118 +417,8 @@ function drawTree(t) {
   label(visible.toLocaleString("en-US"), 350, 1399, "26px " + mono, "#f3e9d6");
 }
 
-const presents = [
-  { angle: 0, radius: 246, size: 14.2, time: beats.gifts, colors: ["#9d253e", "#dc556c", "#ffd88b"] },
-  { angle: tau / 3, radius: 243, size: 12.7, time: beats.gifts + .34, colors: ["#346f63", "#62aa88", "#efd18a"] },
-  { angle: 2 * tau / 3, radius: 251, size: 10.8, time: beats.gifts + .69, colors: ["#763e88", "#b67ec6", "#f0aec2"] }
-];
-
-function positionPresents(t) {
-  const rotation = treeAngle(t);
-  return presents.filter(gift => t >= gift.time).map(gift => {
-    const angle = gift.angle - rotation;
-    const depth = Math.sin(angle) * gift.radius / 260;
-    const perspective = 1 / (1 - depth * .10);
-    return {
-      ...gift, depth, yaw: rotation + gift.angle, x: 320 + Math.cos(angle) * gift.radius * perspective,
-      y: 1238 + depth * 30, size: gift.size * perspective
-    };
-  }).sort((a, b) => a.depth - b.depth);
-}
-
-// Corner order follows the outside of each face, so back faces can be culled.
-const giftFaces = [
-  { corners: [[-1,1,1], [1,1,1], [1,0,1], [-1,0,1]], shade: .08 },
-  { corners: [[1,1,1], [1,1,-1], [1,0,-1], [1,0,1]], shade: .25 },
-  { corners: [[1,1,-1], [-1,1,-1], [-1,0,-1], [1,0,-1]], shade: .13 },
-  { corners: [[-1,1,-1], [-1,1,1], [-1,0,1], [-1,0,-1]], shade: .20 },
-  { corners: [[-1,1,-1], [1,1,-1], [1,1,1], [-1,1,1]], shade: 0, lid: true }
-];
-
-function drawGiftBox(gift, offset, t) {
-  const boxOpacity = ctx.globalAlpha;
-  const ca = Math.cos(gift.yaw);
-  const sa = Math.sin(gift.yaw);
-  const half = gift.size * 2.85;
-  const boxHeight = gift.size * 5.35;
-  const project = ([x, y, z]) => [
-    gift.x + (x * ca + z * sa) * half,
-    gift.y + offset - y * boxHeight + (z * ca - x * sa) * half * .29
-  ];
-  for (const {corners, shade, lid} of giftFaces) {
-    const [a, b, , d] = corners.map(project);
-    const ux = (b[0] - a[0]) / 7;
-    const uy = (b[1] - a[1]) / 7;
-    const vx = (d[0] - a[0]) / 7;
-    const vy = (d[1] - a[1]) / 7;
-    if (ux * vy - uy * vx <= .01) continue;
-    ctx.save();
-    ctx.transform(ux, uy, vx, vy, a[0], a[1]);
-    ctx.fillStyle = "#161316";
-    ctx.fillRect(0, 0, 7, 7);
-    for (let row = 0; row < 7; row++) {
-      for (let col = 0; col < 7; col++) {
-        const ribbon = col === 3 || (lid && row === 3);
-        const phase = gift.angle + shade * 16 + row * 2.71 + col * 1.49;
-        const brightPaper = lid || row === 0 || (row * 3 + col * 5) % 11 === 0;
-        ctx.fillStyle = gift.colors[ribbon ? 2 : brightPaper ? 1 : 0];
-        ctx.fillRect(col, row, .93, .93);
-
-        const pulse = Math.pow(.5 + .5 * Math.sin(t * 5.4 + phase), 7);
-        const glint = pulse * (ribbon ? .81 : .53);
-        if (glint > .10) {
-          ctx.globalAlpha = boxOpacity * glint;
-          ctx.fillStyle = "#fff6d9";
-          ctx.fillRect(col, row, .93, .93);
-          ctx.globalAlpha = boxOpacity;
-        }
-      }
-    }
-    if (shade > 0) {
-      ctx.fillStyle = "rgba(0,0,0," + shade + ")";
-      ctx.fillRect(0, 0, 7, 7);
-    }
-    ctx.restore();
-  }
-
-  const [left, knot, right] = [[-.58, 1.20, 0], [0, 1.04, 0], [.58, 1.20, 0]].map(project);
-  ctx.strokeStyle = gift.colors[2];
-  ctx.lineWidth = gift.size * .24;
-  ctx.beginPath();
-  ctx.moveTo(...left);
-  ctx.lineTo(...knot);
-  ctx.lineTo(...right);
-  ctx.stroke();
-}
-
-function pixelArt(art, colors, x, y, cell) {
-  art.forEach((row, dy) => {
-    for (let dx = 0; dx < row.length; dx++) {
-      const color = colors[row[dx]];
-      if (!color) continue;
-      ctx.fillStyle = color;
-      ctx.fillRect(x + dx * cell, y + dy * cell, cell * .91, cell * .91);
-    }
-  });
-}
-
-function drawPresents(t, positioned, foreground) {
-  for (const gift of positioned) {
-    if ((gift.depth >= 0) !== foreground) continue;
-    const age = t - gift.time;
-    const fall = Math.min(1, age / .24);
-    const bounce = Math.max(0, 1 - Math.abs((age - .30) / .06)) * 15;
-    const offset = -64 * (1 - fall * fall) - bounce;
-    ctx.globalAlpha = Math.min(1, age * 12);
-    drawGiftBox(gift, offset, t);
-    if (age > .24 && age < .43) {
-      ctx.globalAlpha = 1 - (age - .24) / .19;
-      label("*  +  *", gift.x, gift.y + 18, "13px " + mono, "#fad38c", "center");
-    }
-  }
-  ctx.globalAlpha = 1;
-}
-
+// Sleigh and reindeer: the same glowing glyph sprites, laid out on the tree's
+// character spacing. [glyph index, colour index] per art letter.
 const sleighArt = [
   "       RR             ",
   "      RRRW            ",
@@ -425,245 +444,280 @@ const deerArt = [
   "  D   DD     ",
   " D     D     "
 ];
-const flightColors = {
-  R: "#ec5366", W: "#fff1d3", F: "#ffc498",
-  M: "#886aab", D: "#c99461", Y: "#eccc86"
-};
+const flightGlyphs = { R: [4, 10], W: [5, 14], F: [6, 8], M: [7, 22], D: [4, 4], Y: [2, 5] };
+const flightCell = { w: 8, h: 10 };
+
+function glyphArt(art, x, y, t) {
+  art.forEach((row, dy) => {
+    for (let dx = 0; dx < row.length; dx++) {
+      const g = flightGlyphs[row[dx]];
+      if (!g) continue;
+      sprite(g[0], g[1], x + dx * flightCell.w, y + dy * flightCell.h,
+        .80 + .14 * Math.cos(t * 6 + dx * .9 + dy * 1.7) + .3 * twinkle(t, dx * 2.3 + dy * 4.1, 4.6));
+    }
+  });
+}
 
 function drawFlight(t) {
   const travel = (t - beats.flight) / (beats.hold - beats.flight);
   if (travel < 0 || travel > 1) return;
-  const cell = Math.max(1.85, Math.min(5, width / 245, height / 168));
-  const span = 62 * cell;
-  const x = -span + (width + span + 10) * travel;
-  const y = layout.tree.y + 533 * layout.tree.scale - Math.sin(travel * Math.PI) * height * .045;
-  for (let i = 0; i < 22; i++) {
-    ctx.globalAlpha = .63 * (1 - i / 22);
-    label(i % 4 === 0 ? "+" : ".", x - i * cell * 1.6, y + 8 * cell + Math.sin(i * .9) * 13,
-      Math.round(cell * 3.4) + "px " + mono, "#f8c882");
+  const s = layout.tree.scale;
+  const left = -layout.tree.x / s;
+  const right = (width - layout.tree.x) / s;
+  const span = 57 * flightCell.w;
+  const x = left - span + (right - left + span + 20) * travel;
+  const y = 478 - Math.sin(travel * Math.PI) * height * .045 / s;
+  const { w, h } = flightCell;
+  for (let i = 0; i < 24; i++) {
+    sprite(i % 4 === 0 ? 2 : 0, 6, x - 10 - i * 13, y + 9 * h + Math.sin(i * .9 + t * 3) * 10,
+      .7 * (1 - i / 24));
   }
+  glyphArt(sleighArt, x, y, t);
+  const reins = [[x + 15 * w, y + 6.5 * h], [x + 29 * w, y + 4.4 * h], [x + 47 * w, y + 3.4 * h]];
+  for (let k = 0; k < 2; k++) {
+    const [[x0, y0], [x1, y1]] = [reins[k], reins[k + 1]];
+    const steps = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 9);
+    for (let i = 0; i <= steps; i++) {
+      sprite(0, 6, x0 + (x1 - x0) * i / steps, y0 + (y1 - y0) * i / steps, .55);
+    }
+  }
+  glyphArt(deerArt, x + 24 * w, y + .6 * h + Math.sin(t * 10) * h * .8, t);
+  glyphArt(deerArt, x + 43 * w, y - 1.2 * h + Math.sin(t * 10 + 1.2) * h * .8, t);
   ctx.globalAlpha = 1;
-  pixelArt(sleighArt, flightColors, x, y, cell);
-  ctx.strokeStyle = "#bd9a6c";
-  ctx.beginPath();
-  ctx.moveTo(x + 15 * cell, y + 6.5 * cell);
-  ctx.lineTo(x + 29 * cell, y + 4.4 * cell);
-  ctx.lineTo(x + 47 * cell, y + 3.4 * cell);
-  ctx.stroke();
-  pixelArt(deerArt, flightColors, x + 24 * cell, y + .6 * cell + Math.sin(t * 10) * cell, cell);
-  pixelArt(deerArt, flightColors, x + 43 * cell, y - 1.2 * cell + Math.sin(t * 10 + 1.2) * cell, cell);
 }
 
-const globe = { x: 320, y: 819, radius: 277, baseY: 1073 };
-const globeBeats = { glass: .24, body: 1.35, scarf: 2.8, snow: 3.45 };
+// ---- Scene 02: snow globe --------------------------------------------------
+// Globe space: the glass is a unit sphere, 1 = 277 px, seen slightly from above.
+const globe = { x: 320, y: 819, radius: 277 };
+const globeBeats = { glass: .24, body: 1.35, scarf: 2.8, hat: 3.12, snow: 3.45 };
 const globeSnow = Array.from({ length: 196 }, () => ({
   x: random() * 2 - 1, y: random(), speed: 22 + random() * 55,
-  phase: random() * tau, layer: random(), glyph: random() < .25 ? "*" : "."
+  phase: random() * tau, layer: random(), glyph: random() < .25 ? 3 : 0
 }));
+
+function projectGlobe(x, y, z, ca, sa) {
+  const rx = x * ca + z * sa;
+  projZ = -x * sa + z * ca;
+  const s = 1 / (1 - projZ * .12);
+  projX = globe.x + rx * globe.radius * s;
+  projY = globe.y - (y * globe.radius - projZ * 30) * s;
+}
 
 function smoothStep(t) {
   const u = Math.max(0, Math.min(1, t));
   return u * u * (3 - 2 * u);
 }
 
-function drawSnowball(x, y, radius, build, t) {
-  if (build <= 0) return;
-  ctx.font = "16px " + mono;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  const palette = ["#3d6292", "#638ab1", "#8fb7ce", "#b6d7e4", "#e5f4f7"];
-  const glints = ["#9ce9ff", "#d7f9ef", "#fff3bf", "#c2baff"];
-  for (let iy = -radius; iy <= radius; iy += 10) {
-    if (iy < radius * (1 - 2 * build)) continue;
-    for (let ix = -radius; ix <= radius; ix += 9) {
-      const nx = ix / radius;
-      const ny = iy / radius;
-      const distance = nx * nx + ny * ny;
-      if (distance > 1) continue;
-      const nz = Math.sqrt(1 - distance);
-      const light = Math.max(0, Math.min(1, (nz * .80 - nx * .38 - ny * .43 + .24) * .82));
-      const hash = Math.abs(ix * 31 + iy * 17);
-      const shade = Math.min(4, Math.floor(light * 4.7 + (hash % 9) * .045));
-      const pulse = Math.sin(t * (3.2 + hash % 7 * .46) + hash * .135);
-      const sparkles = hash % 5 === 0 && pulse > .45;
-      ctx.globalAlpha = sparkles ? .76 + .24 * pulse : .60 + .25 * light + pulse * .12;
-      ctx.fillStyle = sparkles ? glints[hash % glints.length] : palette[shade];
-      const glyph = sparkles ? (pulse > .88 ? "*" : "+") : ".:+*#@"[(hash + shade) % 6];
-      ctx.fillText(glyph, x + ix, y + iy);
+function fibonacci(n, visit) {
+  for (let i = 0; i < n; i++) {
+    const y = 1 - 2 * (i + .5) / n;
+    const r = Math.sqrt(1 - y * y);
+    const a = i * 2.399963;
+    visit(r * Math.cos(a), y, r * Math.sin(a), i);
+  }
+}
+
+// Glass: static shell, bright only along the silhouette plus one highlight arc.
+const glassPoints = [];
+fibonacci(7000, (x, y, z, i) => {
+  const rim = 1 - Math.abs(z);
+  const around = ((Math.atan2(x, y) + tau) % tau) / tau;
+  const arc = Math.atan2(y, x);
+  const radial = Math.hypot(x, y);
+  const highlight = z > 0 && arc > 2.05 && arc < 2.6 && radial > .74 && radial < .9;
+  glassPoints.push({
+    x, y, z, phase: i * 2.61, reveal: globeBeats.glass + around * .92,
+    color: highlight ? 16 : rim > .9 ? 19 : 15,
+    glyph: highlight ? 3 : rim > .93 ? 2 : rim > .8 ? 1 : 0,
+    base: highlight ? .85 : .04 + .95 * Math.pow(rim, 3.2),
+    priority: highlight ? 3 : -4
+  });
+});
+
+// Wooden-style plinth with a band of twinkling lights.
+const basePoints = [];
+for (let j = 0; j <= 7; j++) {
+  const y = -.93 - j * .042;
+  for (let i = 0; i < 200; i++) {
+    const a = i / 200 * tau;
+    const lights = j === 4 && i % 5 === 0;
+    basePoints.push({
+      x: .80 * Math.cos(a), y, z: .80 * Math.sin(a), phase: i * 1.8, sparkle: lights,
+      color: lights ? 5 : j === 0 ? 19 : j === 7 ? 6 : 20,
+      glyph: lights ? 2 : j === 0 || j === 7 ? 1 : (i + j) % 2 ? 1 : 7
+    });
+  }
+}
+for (let r = .58; r < .80; r += .045) {
+  const n = Math.round(230 * r);
+  for (let i = 0; i < n; i++) {
+    const a = i / n * tau;
+    basePoints.push({ x: r * Math.cos(a), y: -.93, z: r * Math.sin(a), phase: i, color: 20, glyph: 1 });
+  }
+}
+
+// Snowman: rotates inside the static glass.
+const snowman = [];
+const snowGlyphs = [0, 1, 2, 3, 4, 5, 6];
+const balls = [
+  { cy: -.46, r: .40, start: globeBeats.body, dur: .60 },
+  { cy: -.04, r: .30, start: 1.78, dur: .59 },
+  { cy: .34, r: .22, start: 2.10, dur: .60 }
+];
+for (const ball of balls) {
+  fibonacci(Math.round(9800 * ball.r * ball.r), (nx, ny, nz) => {
+    const tone = ny + (random() - .5) * .7;
+    snowman.push({
+      x: nx * ball.r, y: ball.cy + ny * ball.r, z: nz * ball.r, nx, nz,
+      reveal: ball.start + (ny + 1) / 2 * ball.dur, priority: 0,
+      color: tone > .25 ? 16 : tone > -.45 ? 19 : 15,
+      glyph: snowGlyphs[Math.floor(random() * snowGlyphs.length)]
+    });
+  });
+}
+for (let r = .05; r < .55; r += .035) {
+  const n = Math.round(120 * r) + 4;
+  for (let i = 0; i < n; i++) {
+    const a = i / n * tau + r * 7;
+    snowman.push({ x: r * Math.cos(a), y: -.85, z: r * Math.sin(a), nx: 0, nz: .3,
+      reveal: globeBeats.body - .4 + r, priority: -.5, color: i % 3 ? 19 : 16, glyph: i % 2 });
+  }
+}
+
+function addBit(x, y, z, color, glyph, reveal, priority = .05) {
+  snowman.push({ x, y, z, color, glyph, reveal, priority });
+}
+function onSphere(ball, dx, dy, dz) {
+  const len = Math.hypot(dx, dy, dz);
+  return [dx / len * ball.r, ball.cy + dy / len * ball.r, dz / len * ball.r];
+}
+function coal(pos, reveal) {
+  for (const [ox, oy] of [[0, 0], [-.014, 0], [.014, 0], [0, .016], [0, -.016]]) {
+    addBit(pos[0] + ox, pos[1] + oy, pos[2] + .006, 17, ox || oy ? 4 : 5, reveal);
+  }
+}
+const head = balls[2];
+const middle = balls[1];
+coal(onSphere(head, -.36, .30, .88), 2.45);
+coal(onSphere(head, .36, .30, .88), 2.45);
+for (let i = 0; i < 5; i++) {
+  const a = -.55 + i * .275;
+  const p = onSphere(head, Math.sin(a) * .62, -.42 + .12 * Math.cos(a * 2.4), Math.cos(a));
+  addBit(p[0], p[1], p[2] + .01, 17, 1, 2.6);
+}
+for (const k of [.48, .10, -.30]) coal(onSphere(middle, 0, k, Math.sqrt(1 - k * k)), 2.25);
+for (let L = 0; L <= .17; L += .008) {
+  const r = .034 * (1 - L / .19);
+  for (let i = 0; i < 6; i++) {
+    const a = i / 6 * tau;
+    addBit(r * Math.cos(a), head.cy - .01 + r * Math.sin(a), head.r - .01 + L,
+      18, L > .14 ? 3 : 4, 2.55, .06);
+  }
+}
+for (const side of [-1, 1]) {
+  const twig = [[.27, .0, .62, .24], [.50, .155, .60, .33], [.53, .175, .68, .17]];
+  for (const [x0, y0, x1, y1] of twig) {
+    const steps = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / .011);
+    for (let i = 0; i <= steps; i++) {
+      addBit(side * (x0 + (x1 - x0) * i / steps), y0 + (y1 - y0) * i / steps, 0,
+        4, i % 3 ? 4 : 2, globeBeats.scarf, 0);
     }
   }
-  ctx.globalAlpha = 1;
+}
+for (let i = 0; i < 64; i++) {
+  const u = i / 64 * tau;
+  for (let j = 0; j < 10; j++) {
+    const v = j / 10 * tau;
+    const R = .215 + .052 * Math.cos(v);
+    const stripe = Math.floor(i / 4) % 2;
+    addBit(R * Math.cos(u), .13 + .052 * Math.sin(v), R * Math.sin(u),
+      stripe ? 10 : 11, stripe ? 4 : 7, globeBeats.scarf + i / 64 * .25, .02);
+  }
+}
+for (let j = 0; j <= 16; j++) {
+  for (let i = -3; i <= 3; i++) {
+    const a = .95 + i * .045;
+    const y = .11 - j * .017;
+    const stripe = Math.floor(j / 3) % 2;
+    addBit(.30 * Math.cos(a), y, .30 * Math.sin(a), stripe ? 10 : 11,
+      j === 16 ? 1 : stripe ? 4 : 7, globeBeats.scarf + .25 + j * .012, .04);
+  }
+}
+for (let r = .10; r <= .27; r += .016) {
+  const n = Math.round(260 * r);
+  for (let i = 0; i < n; i++) {
+    const a = i / n * tau;
+    addBit(r * Math.cos(a), .53, r * Math.sin(a), 20, r > .25 ? 1 : 4, globeBeats.hat, .01);
+  }
+}
+for (let y = .53; y <= .78; y += .014) {
+  const band = y > .55 && y < .61;
+  for (let i = 0; i < 44; i++) {
+    const a = i / 44 * tau;
+    addBit(.15 * Math.cos(a), y, .15 * Math.sin(a), band ? 11 : 20,
+      band ? 4 : (i + Math.round(y * 70)) % 2 ? 7 : 4, globeBeats.hat + (y - .53) * .8, .01);
+  }
+}
+for (let r = 0; r <= .15; r += .018) {
+  const n = Math.max(1, Math.round(260 * r));
+  for (let i = 0; i < n; i++) {
+    const a = i / n * tau;
+    addBit(r * Math.cos(a), .78, r * Math.sin(a), 20, 4, globeBeats.hat + .2, .01);
+  }
 }
 
-function drawSnowman(t) {
-  const build = (start, duration) => smoothStep((t - start) / duration);
-  drawSnowball(320, 958, 111, build(globeBeats.body, .60), t);
-  drawSnowball(320, 833, 86, build(1.78, .59), t);
-  drawSnowball(320, 720, 64, build(2.10, .60), t);
-
-  ctx.save();
-  ctx.globalAlpha = build(globeBeats.scarf, .50);
-  ctx.strokeStyle = "#ad7754";
-  ctx.lineWidth = 5;
-  for (const flip of [-1, 1]) {
-    ctx.save();
-    ctx.translate(320, 0);
-    ctx.scale(flip, 1);
-    ctx.beginPath();
-    ctx.moveTo(73, 840);
-    ctx.lineTo(132, 801);
-    ctx.lineTo(147, 782);
-    ctx.moveTo(128, 804);
-    ctx.lineTo(153, 801);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  for (const [x, y] of [[304,706], [345,706], [319,841], [320,886], [319,937]]) {
-    ctx.fillStyle = "#182a45";
-    ctx.beginPath();
-    ctx.arc(x, y, 7, 0, tau);
-    ctx.fill();
-    ctx.fillStyle = "#a9c9df";
-    ctx.fillRect(x - 3, y - 4, 3, 3);
-  }
-  ctx.fillStyle = "#ffb572";
-  ctx.beginPath();
-  ctx.moveTo(325, 718);
-  ctx.lineTo(364, 729);
-  ctx.lineTo(324, 732);
-  ctx.fill();
-  label(". . .", 319, 749, "19px " + mono, "#233951", "center");
-
-  ctx.fillStyle = "#9b354e";
-  ctx.fillRect(259, 772, 124, 22);
-  ctx.fillRect(353, 786, 26, 55);
-  ctx.fillStyle = "#e57f8b";
-  for (let i = 0; i < 8; i++) ctx.fillRect(263 + i * 15, 777, 10, 5);
-  ctx.fillRect(359, 828, 17, 4);
-  ctx.fillRect(359, 835, 17, 4);
-
-  ctx.fillStyle = "#254365";
-  ctx.fillRect(254, 669, 132, 13);
-  ctx.fillRect(280, 613, 80, 57);
-  ctx.fillStyle = "#557398";
-  ctx.fillRect(282, 615, 12, 49);
-  ctx.fillStyle = "#b55c6c";
-  ctx.fillRect(280, 652, 80, 10);
-
-  const detailOpacity = ctx.globalAlpha;
-  for (let i = 0; i < 14; i++) {
-    const pulse = .5 + .5 * Math.sin(t * 5.1 + i * 2.4);
-    ctx.globalAlpha = detailOpacity * (.2 + pulse * .8);
-    label(pulse > .8 ? "+" : ".", 266 + i * 8.4, 788, "13px " + mono, "#ffc3b7", "center");
-    if (i < 9) label(pulse > .8 ? "+" : ".", 288 + i * 8, 647, "12px " + mono, "#a9ddf6", "center");
-  }
-  ctx.restore();
+function snowmanAngle(t) {
+  return (t - 2.6) * .9;
 }
 
-function drawGlobeSnow(t, foreground) {
+function drawGlobeScene(t) {
+  clearGrid();
+  const build = smoothStep((t - globeBeats.glass) / .92);
+
+  for (const p of glassPoints) {
+    if (p.reveal > t) continue;
+    projectGlobe(p.x, p.y, p.z, 1, 0);
+    const arrive = Math.min(1, (t - p.reveal) * 5);
+    const flash = .5 * Math.max(0, 1 - (t - p.reveal) * 4);
+    const pulse = .78 + .22 * Math.sin(t * 4.1 + p.phase);
+    plot(projX, projY, projZ + p.priority, p, arrive * p.base * pulse + flash * p.base);
+  }
+
+  for (const p of basePoints) {
+    projectGlobe(p.x, p.y, p.z, 1, 0);
+    const shine = p.sparkle ? .5 * twinkle(t, p.phase, 3.4) : 0;
+    plot(projX, projY, projZ, p, build * (.40 + .30 * projZ + shine));
+  }
+
+  const a = snowmanAngle(t);
+  const ca = Math.cos(a);
+  const sa = Math.sin(a);
+  for (const p of snowman) {
+    if (p.reveal > t) continue;
+    projectGlobe(p.x, p.y, p.z, ca, sa);
+    const facing = p.nx === undefined ? projZ * 2.2 : -p.nx * sa + p.nz * ca;
+    const buildGlow = .3 * Math.max(0, 1 - (t - p.reveal) * 6);
+    const sparkle = p.color === 16 ? .22 * twinkle(t, p.x * 91 + p.y * 57, 3.6) : 0;
+    plot(projX, projY, projZ + p.priority, p, .62 + .36 * facing + buildGlow + sparkle);
+  }
+
   const elapsed = Math.max(0, t - globeBeats.snow);
   const fall = smoothStep(elapsed / .9);
-  for (const flake of globeSnow) {
-    if ((flake.layer > .55) !== foreground) continue;
-    const x = globe.x + flake.x * globe.radius * .96 + Math.sin(t * 1.6 + flake.phase) * 22;
-    const y = globe.y - globe.radius + (flake.y * 540 + elapsed * flake.speed) % 540;
-    const pulse = .5 + .5 * Math.cos(t * 4.5 + flake.phase);
-    const bright = pulse > .90;
-    ctx.globalAlpha = fall * (.31 + flake.layer * .65) * (.28 + pulse * .72);
-    label(bright ? "+" : flake.glyph, x, y, (foreground ? 22 : 14) + "px " + mono,
-      bright ? "#ecfcff" : foreground ? "#a9d6ed" : "#80a6c9", "center");
+  if (fall > 0) {
+    for (const flake of globeSnow) {
+      const x = flake.x * .86 + Math.sin(t * 1.6 + flake.phase) * .07;
+      const y = .9 - (flake.y * 1.8 + elapsed * flake.speed / globe.radius) % 1.8;
+      const z = flake.layer * 1.6 - .8;
+      if (x * x + y * y + z * z > .86) continue;
+      projectGlobe(x, y, z, 1, 0);
+      const pulse = .5 + .5 * Math.cos(t * 4.5 + flake.phase);
+      flake.ref = flake.ref || { color: 16, glyph: flake.glyph };
+      flake.ref.glyph = pulse > .9 ? 2 : flake.glyph;
+      plot(projX, projY, projZ + .1, flake.ref, fall * (.35 + .65 * pulse) * (.55 + .35 * flake.layer));
+    }
   }
-  ctx.globalAlpha = 1;
-}
 
-function drawSnowGlobe(t) {
-  const { x, y, radius, baseY } = globe;
-  const build = smoothStep((t - globeBeats.glass) / .92);
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(x, y, radius, 0, tau);
-  ctx.clip();
-  const glass = ctx.createRadialGradient(x - 90, y - 102, 20, x, y, radius);
-  glass.addColorStop(0, "#102235");
-  glass.addColorStop(1, "#03090f");
-  ctx.globalAlpha = build;
-  ctx.fillStyle = glass;
-  ctx.fillRect(x - radius, y - radius, 2 * radius, 2 * radius);
-  ctx.globalAlpha = 1;
-  drawGlobeSnow(t, false);
-  ctx.globalAlpha = build;
-  ctx.fillStyle = "#465e77";
-  ctx.beginPath();
-  ctx.ellipse(x, 1088, 244, 41, 0, 0, tau);
-  ctx.fill();
-  ctx.strokeStyle = "#9bbbcc";
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.globalAlpha = 1;
-  drawSnowman(t);
-  drawGlobeSnow(t, true);
-  ctx.restore();
-
-  ctx.globalAlpha = build;
-  const rim = ctx.createLinearGradient(72, 620, 563, 1089);
-  rim.addColorStop(0, "#b8ecfc");
-  rim.addColorStop(.48, "#4c789d");
-  rim.addColorStop(1, "#719fb2");
-  ctx.lineWidth = 4;
-  ctx.strokeStyle = rim;
-  ctx.beginPath();
-  ctx.arc(x, y, radius, -Math.PI / 2, -Math.PI / 2 + tau * build);
-  ctx.stroke();
-  ctx.strokeStyle = "#648aab";
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.arc(x, y, radius - 10, 0, tau);
-  ctx.stroke();
-  ctx.lineWidth = 7;
-  ctx.lineCap = "round";
-  ctx.strokeStyle = "#91bfd4";
-  ctx.beginPath();
-  ctx.arc(x, y, radius - 24, 3.67, 4.22);
-  ctx.stroke();
-  ctx.lineCap = "butt";
-  const rimGlyphs = ["·", ".", "+", "*"];
-  for (let i = 0; i < 106 * build; i++) {
-    const angle = -Math.PI / 2 + i * tau / 106;
-    const pulse = .5 + .5 * Math.sin(t * 4.1 + i * 2.61);
-    const radiusOffset = i % 4 === 0 ? -4 : 5;
-    const markX = x + Math.cos(angle) * (radius + radiusOffset);
-    const markY = y + Math.sin(angle) * (radius + radiusOffset);
-    ctx.globalAlpha = build * (.26 + pulse * .68);
-    const mark = rimGlyphs[pulse > .89 ? 3 : pulse > .69 ? 2 : i % 2];
-    label(mark, markX, markY + 5, (pulse > .89 ? 21 : 15) + "px " + mono,
-      i % 7 === 0 ? "#ffe6b0" : pulse > .69 ? "#d4fbff" : "#9ab4ed", "center");
-  }
-  ctx.globalAlpha = build;
-
-  const base = ctx.createLinearGradient(116, baseY, 524, baseY + 105);
-  base.addColorStop(0, "#192d49");
-  base.addColorStop(.53, "#324765");
-  base.addColorStop(1, "#172b45");
-  ctx.fillStyle = base;
-  ctx.strokeStyle = "#8a8290";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.roundRect(100, baseY + 7, 440, 111, 17);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = "#53637c";
-  ctx.beginPath();
-  ctx.roundRect(109, baseY, 422, 20, 7);
-  ctx.fill();
-  rule(126, baseY + 31, 514, "#657189");
-  rule(126, baseY + 94, 514, "#aa9580");
-  for (let i = 0; i < 23; i++) {
-    const pulse = .5 + .5 * Math.sin(t * 3.4 + i * 1.8);
-    ctx.globalAlpha = build * (.28 + pulse * .61);
-    label(pulse > .83 ? "+" : ".", 145 + i * 16, baseY + 67, "17px " + mono, "#edcc9c", "center");
-  }
-  ctx.globalAlpha = 1;
+  flushGrid();
   label("SCENE 02", 70, 1362, "16px " + mono, "#8ea7ba");
   label("SNOW GLOBE", 70, 1399, "26px " + mono, "#edf6ff");
   label("SNOWFALL", 350, 1362, "16px " + mono, "#8ea7ba");
@@ -811,18 +865,14 @@ function draw(t) {
   sceneBackground(t);
   const snowScene = t >= duration;
   const sceneTime = t % duration;
-  if (!snowScene) drawFlight(sceneTime);
   ctx.save();
   ctx.translate(layout.tree.x, layout.tree.y);
   ctx.scale(layout.tree.scale, layout.tree.scale);
   if (snowScene) {
-    drawSnowGlobe(sceneTime);
+    drawGlobeScene(sceneTime);
   } else {
-    const gifts = positionPresents(sceneTime);
-    drawTreeBase(sceneTime);
-    drawPresents(sceneTime, gifts, false);
-    drawTree(sceneTime);
-    drawPresents(sceneTime, gifts, true);
+    drawFlight(sceneTime);
+    drawTreeScene(sceneTime);
   }
   ctx.restore();
   drawCode(sceneTime, snowScene ? globeScript : treeScript);
