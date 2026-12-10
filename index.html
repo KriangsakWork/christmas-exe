@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Christmas.exe · Project by Golf</title>
-<meta name="claude:search" content="A looping 20-second canvas animation of a rotating 3D Christmas tree built from ASCII glyphs. The tree grows, gets a gold ribbon, lights and a star, gifts drop below it and a pixel-art sleigh flies past, while a code panel types out the steps live. Dark background with falling snow. Press R to restart.">
+<meta name="claude:search" content="A looping 10-second canvas animation of a rotating 3D Christmas tree built from ASCII glyphs. The tree grows, gets a gold ribbon, lights and a star, gifts drop below it and a pixel-art sleigh flies past, while a code panel types out the steps live. Dark background with falling snow. Press R to restart.">
 
 <style>
   html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #000; }
@@ -24,13 +24,15 @@ let width = 0;
 let height = 0;
 let pixelRatio = 1;
 let layout;
-const duration = 20;
+const duration = 10;
+const beats = { trunk: .23, ribbon: 2.58, ornaments: 3.20, lights: 3.40,
+  star: 4.63, gifts: 5.18, flight: 6.53, hold: 8.53 };
 const tau = 2 * Math.PI;
 const mono = 'ui-monospace, "Cascadia Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace';
 const glyphs = ".:+*#@ox";
 const green = ["#3e8a62", "#4db37b", "#72d298", "#b1e7ab"];
 const colors = [...green, "#a9754e", "#efb75e", "#f4dd9e", "#f38b99", "#ffbd92", "#e5f7e1"];
-const grid = { x: 49, y: 437, w: 10, h: 13, columns: 55, rows: 65 };
+const grid = { x: -25, y: 437, w: 10, h: 13, columns: 69, rows: 65 };
 const gridSize = grid.columns * grid.rows;
 const frontDepth = new Float32Array(gridSize);
 const frontPoint = new Int32Array(gridSize);
@@ -60,24 +62,24 @@ for (let i = 0; i < 11300; i++) {
   const a = random() * tau;
   const tier = (height * 6.3) % 1;
   const radius = canopy(height, a) * (0.75 + 0.25 * tier) * (0.71 + 0.29 * random());
-  point(radius, a, height, 0.7 + height * 4.4 + random() * 0.32,
+  point(radius, a, height, 0.35 + height * 2.2 + random() * 0.16,
     Math.floor(random() * green.length), Math.floor(random() * glyphs.length));
 }
 
 for (let i = 0; i < 550; i++) {
-  point(0.076 + random() * 0.03, random() * tau, -0.09 + random() * 0.16, 0.45, 4, 4);
+  point(0.076 + random() * 0.03, random() * tau, -0.09 + random() * 0.16, beats.trunk, 4, 4);
 }
 
 for (let i = 0; i < 1050; i++) {
   const h = 0.056 + 0.87 * i / 1049;
   const a = h * 29.2 + 0.3;
-  point(canopy(h, a) * 0.94 + 0.018, a, h, 5.17 + i / 1050 * 1.52, 5, 3, 0.044);
+  point(canopy(h, a) * 0.94 + 0.018, a, h, beats.ribbon + i / 1050 * .76, 5, 3, 0.044);
 }
 
 for (let i = 0; i < 33; i++) {
   const h = 0.10 + random() * 0.76;
   const a = random() * tau;
-  const reveal = 6.4 + random() * 1.45;
+  const reveal = beats.ornaments + random() * .73;
   const color = random() < 0.73 ? 7 : 8;
   const radius = canopy(h, a) * 0.91 + 0.078;
   for (let j = -1; j <= 1; j++) {
@@ -91,7 +93,7 @@ for (let i = 0; i < 33; i++) {
 for (let i = 0; i < 145; i++) {
   const h = 0.08 + random() * 0.82;
   const a = random() * tau;
-  point(canopy(h, a) * 0.91 + 0.058, a, h, 6.8 + random() * 2.55,
+  point(canopy(h, a) * 0.91 + 0.058, a, h, beats.lights + random() * 1.27,
     random() < 0.76 ? 6 : 9, 5, 0.062);
 }
 
@@ -171,12 +173,11 @@ function arrange(w, h) {
   const panelY = wide ? stageBottom - panelHeight - stageHeight * .04 : stageBottom - panelHeight;
   const treeWidth = wide ? panelX - margin - gap : available;
   const treeHeight = wide ? stageHeight : panelY - gap - stageTop;
-  const treeScale = Math.max(.05, Math.min(treeWidth / 650, treeHeight / 989));
-  const treeScaleX = Math.min(treeWidth / 650, treeScale * (wide ? 1.36 : 1.10));
+  const treeScale = Math.max(.05, Math.min(treeWidth / 704, treeHeight / 989));
   return {
     margin, titleSize, titleY, eyebrowY, bottom,
     panel: { x: panelX, y: panelY, width: panelWidth, height: panelHeight },
-    tree: { scale: treeScale, scaleX: treeScaleX, x: margin + (treeWidth - 640 * treeScaleX) / 2,
+    tree: { scale: treeScale, x: margin + (treeWidth - 640 * treeScale) / 2,
       y: stageTop + (treeHeight - 989 * treeScale) / 2 - 426 * treeScale }
   };
 }
@@ -212,19 +213,19 @@ function sceneBackground(t) {
 }
 
 function drawTreeBase(t) {
-  const underTree = Math.min(1, t / 2);
+  const underTree = Math.min(1, t);
   ctx.globalAlpha = underTree;
   for (let i = 0; i < 4; i++) {
     ctx.strokeStyle = ["#233b34", "#1a3229", "#16271f", "#101f19"][i];
     ctx.beginPath();
-    ctx.ellipse(320, 1241 + 9 * i, 162 + 29 * i, 14 + 5 * i, 0, 0, tau);
+    ctx.ellipse(320, 1241 + 9 * i, 178 + 32 * i, 14 + 5 * i, 0, 0, tau);
     ctx.stroke();
   }
   ctx.globalAlpha = 1;
 }
 
 function drawTree(t) {
-  const a = t * 0.76;
+  const a = t * 1.12;
   const ca = Math.cos(a);
   const sa = Math.sin(a);
   frontDepth.fill(-Infinity);
@@ -235,7 +236,7 @@ function drawTree(t) {
     const x = p.x * ca + p.z * sa;
     const z = -p.x * sa + p.z * ca;
     const scale = 1 / (1 - z * 0.18);
-    const sx = 320 + x * 247 * scale;
+    const sx = 320 + x * 308 * scale;
     const sy = 1199 - (p.y * 627 + z * 54) * scale;
     const col = Math.floor((sx - grid.x) / grid.w);
     const row = Math.floor((sy - grid.y) / grid.h);
@@ -252,7 +253,7 @@ function drawTree(t) {
     const p = points[frontPoint[i]];
     const hue = p.color;
     const z = frontFloat[i];
-    const buildGlow = 0.24 * Math.max(0, 1 - (t - p.reveal) * 4);
+    const buildGlow = 0.24 * Math.max(0, 1 - (t - p.reveal) * 8);
     const sparkle = hue === 6 || hue === 9 ? 0.17 * Math.cos(p.phase + 3.9 * t) : 0;
     const brightness = 0.76 + 0.36 * z + 0.09 * p.y + buildGlow + sparkle;
     sprite(p.glyph, hue, grid.x + (i % grid.columns + 0.5) * grid.w,
@@ -260,7 +261,7 @@ function drawTree(t) {
     visible++;
   }
 
-  const starLight = Math.min(1, Math.max(0, (t - 9.25) * 2.25));
+  const starLight = Math.min(1, Math.max(0, (t - beats.star) * 4.5));
   if (starLight > 0) {
     const aura = ctx.createRadialGradient(320, 518, 1, 320, 518, 100);
     aura.addColorStop(0, "rgba(250,196,91,.24)");
@@ -283,9 +284,9 @@ function drawTree(t) {
 }
 
 const presents = [
-  { x: 186, y: 1237, size: 9.5, time: 10.35, colors: ["#9d253e", "#dc556c", "#ffd88b"] },
-  { x: 416, y: 1243, size: 8.4, time: 11.04, colors: ["#346f63", "#62aa88", "#efd18a"] },
-  { x: 482, y: 1251, size: 6.6, time: 11.73, colors: ["#763e88", "#b67ec6", "#f0aec2"] }
+  { x: 186, y: 1237, size: 9.5, time: beats.gifts, colors: ["#9d253e", "#dc556c", "#ffd88b"] },
+  { x: 416, y: 1243, size: 8.4, time: beats.gifts + .34, colors: ["#346f63", "#62aa88", "#efd18a"] },
+  { x: 482, y: 1251, size: 6.6, time: beats.gifts + .69, colors: ["#763e88", "#b67ec6", "#f0aec2"] }
 ];
 
 const boxArt = [
@@ -314,14 +315,14 @@ function drawPresents(t) {
   for (const gift of presents) {
     if (t < gift.time) continue;
     const age = t - gift.time;
-    const fall = Math.min(1, age / .48);
-    const bounce = Math.max(0, 1 - Math.abs((age - .60) / .12)) * 15;
+    const fall = Math.min(1, age / .24);
+    const bounce = Math.max(0, 1 - Math.abs((age - .30) / .06)) * 15;
     const offset = -64 * (1 - fall * fall) - bounce;
-    ctx.globalAlpha = Math.min(1, age * 6);
+    ctx.globalAlpha = Math.min(1, age * 12);
     pixelArt(boxArt, { 1: gift.colors[0], 2: gift.colors[1], 3: gift.colors[2] },
       gift.x - 3.5 * gift.size, gift.y + offset - 8 * gift.size, gift.size);
-    if (age > .48 && age < .86) {
-      ctx.globalAlpha = 1 - (age - .48) / .38;
+    if (age > .24 && age < .43) {
+      ctx.globalAlpha = 1 - (age - .24) / .19;
       label("*  +  *", gift.x, gift.y + 18, "13px " + mono, "#fad38c", "center");
     }
   }
@@ -359,7 +360,7 @@ const flightColors = {
 };
 
 function drawFlight(t) {
-  const travel = (t - 13.05) / 4.0;
+  const travel = (t - beats.flight) / (beats.hold - beats.flight);
   if (travel < 0 || travel > 1) return;
   const cell = Math.max(1.85, Math.min(5, width / 245, height / 168));
   const span = 62 * cell;
@@ -422,10 +423,10 @@ const code = [
 ];
 
 const cues = [
-  [0, 1], [.45, 6], [1.25, 7], [2.55, 8], [3.85, 9],
-  [5.02, 12], [5.75, 13], [6.4, 16], [6.8, 18], [8.2, 19],
-  [9.25, 22], [9.80, 23], [10.15, 26], [10.35, 27], [12.60, 29],
-  [13.05, 30], [14.10, 31], [15.65, 32], [17.05, 35],
+  [0, 1], [beats.trunk, 6], [.63, 7], [1.28, 8], [1.93, 9],
+  [beats.ribbon, 12], [2.88, 13], [beats.ornaments, 16], [beats.lights, 18], [4.10, 19],
+  [beats.star, 22], [4.90, 23], [5.07, 26], [beats.gifts, 27], [6.30, 29],
+  [beats.flight, 30], [7.05, 31], [7.83, 32], [beats.hold, 35],
   [duration, 35]
 ];
 
@@ -468,9 +469,9 @@ function drawCode(t) {
   const context = Math.max(1, Math.floor((height - head) / rowHeight * .60));
   const target = Math.max(0, line - context);
   const old = Math.max(0, oldLine - context);
-  const fraction = Math.min(1, (t - start) / .43);
+  const fraction = Math.min(1, (t - start) / .22);
   const view = old + (target - old) * fraction * fraction * (3 - 2 * fraction);
-  const typeTime = Math.min(.48, (cues[cue + 1][0] - start) * .86);
+  const typeTime = Math.min(.27, (cues[cue + 1][0] - start) * .86);
   const count = Math.min(code[line].length, 1 + Math.floor(code[line].length * (t - start) / typeTime));
   const codeFont = fontSize + "px " + mono;
   ctx.font = codeFont;
@@ -506,7 +507,7 @@ function draw(t) {
   drawFlight(t);
   ctx.save();
   ctx.translate(layout.tree.x, layout.tree.y);
-  ctx.scale(layout.tree.scaleX, layout.tree.scale);
+  ctx.scale(layout.tree.scale, layout.tree.scale);
   drawTreeBase(t);
   drawTree(t);
   drawPresents(t);
