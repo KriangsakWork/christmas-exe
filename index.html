@@ -1,0 +1,539 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Christmas.exe · Project by Golf</title>
+<meta name="claude:search" content="A looping 20-second canvas animation of a rotating 3D Christmas tree built from ASCII glyphs. The tree grows, gets a gold ribbon, lights and a star, gifts drop below it and a pixel-art sleigh flies past, while a code panel types out the steps live. Dark background with falling snow. Press R to restart.">
+
+<style>
+  html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #000; }
+  body { overscroll-behavior: none; }
+  canvas { display: block; width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+<canvas id="scene" width="1080" height="1920"
+  aria-label="Christmas.exe, a project by Golf. An ASCII Christmas tree grows, gifts arrive, and Santa flies past."></canvas>
+<script>
+"use strict";
+
+const canvas = document.getElementById("scene");
+const ctx = canvas.getContext("2d", { alpha: false });
+let width = 0;
+let height = 0;
+let pixelRatio = 1;
+let layout;
+const duration = 20;
+const tau = 2 * Math.PI;
+const mono = 'ui-monospace, "Cascadia Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace';
+const glyphs = ".:+*#@ox";
+const green = ["#3e8a62", "#4db37b", "#72d298", "#b1e7ab"];
+const colors = [...green, "#a9754e", "#efb75e", "#f4dd9e", "#f38b99", "#ffbd92", "#e5f7e1"];
+const grid = { x: 49, y: 437, w: 10, h: 13, columns: 55, rows: 65 };
+const gridSize = grid.columns * grid.rows;
+const frontDepth = new Float32Array(gridSize);
+const frontPoint = new Int32Array(gridSize);
+const frontFloat = new Float32Array(gridSize);
+const points = [];
+let seed = 120;
+
+function random() {
+  seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+  return seed / 4294967296;
+}
+
+function point(radius, angle, height, reveal, color, glyph, priority = 0) {
+  points.push({
+    x: radius * Math.cos(angle), y: height, z: radius * Math.sin(angle),
+    reveal, color, glyph, priority, phase: random() * tau
+  });
+}
+
+function canopy(height, angle) {
+  return Math.pow(1 - height, 0.83) *
+    (1 + 0.10 * Math.cos(5 * angle + 9 * height) + 0.045 * Math.cos(3 * angle - 11 * height));
+}
+
+for (let i = 0; i < 11300; i++) {
+  const height = random();
+  const a = random() * tau;
+  const tier = (height * 6.3) % 1;
+  const radius = canopy(height, a) * (0.75 + 0.25 * tier) * (0.71 + 0.29 * random());
+  point(radius, a, height, 0.7 + height * 4.4 + random() * 0.32,
+    Math.floor(random() * green.length), Math.floor(random() * glyphs.length));
+}
+
+for (let i = 0; i < 550; i++) {
+  point(0.076 + random() * 0.03, random() * tau, -0.09 + random() * 0.16, 0.45, 4, 4);
+}
+
+for (let i = 0; i < 1050; i++) {
+  const h = 0.056 + 0.87 * i / 1049;
+  const a = h * 29.2 + 0.3;
+  point(canopy(h, a) * 0.94 + 0.018, a, h, 5.17 + i / 1050 * 1.52, 5, 3, 0.044);
+}
+
+for (let i = 0; i < 33; i++) {
+  const h = 0.10 + random() * 0.76;
+  const a = random() * tau;
+  const reveal = 6.4 + random() * 1.45;
+  const color = random() < 0.73 ? 7 : 8;
+  const radius = canopy(h, a) * 0.91 + 0.078;
+  for (let j = -1; j <= 1; j++) {
+    for (let k = -1; k <= 1; k++) {
+      point(radius, a + j * 0.055, h + k * 0.015, reveal, color,
+        j === 0 && k === 0 ? 5 : 2, 0.05);
+    }
+  }
+}
+
+for (let i = 0; i < 145; i++) {
+  const h = 0.08 + random() * 0.82;
+  const a = random() * tau;
+  point(canopy(h, a) * 0.91 + 0.058, a, h, 6.8 + random() * 2.55,
+    random() < 0.76 ? 6 : 9, 5, 0.062);
+}
+
+const flakes = Array.from({ length: 130 }, () => ({
+  x: random(), y: random(),
+  speed: 6 + random() * 22, phase: random() * tau, size: 0.8 + random() * 1.45
+}));
+
+const star = [
+  "      .      ",
+  "      +      ",
+  "     +:+     ",
+  "     +#+     ",
+  "..:+##@##+:..",
+  "  :+@@@@@+:  ",
+  "    +@@@+    ",
+  "    ##@##    ",
+  "   +#: :#+   ",
+  "   :.   .:   "
+];
+
+const spriteSize = 34;
+const atlas = document.createElement("canvas");
+atlas.width = glyphs.length * spriteSize;
+atlas.height = colors.length * spriteSize;
+const atlasCtx = atlas.getContext("2d");
+atlasCtx.font = "16px " + mono;
+atlasCtx.textAlign = "center";
+atlasCtx.textBaseline = "middle";
+colors.forEach((color, row) => {
+  [...glyphs].forEach((glyph, col) => {
+    const x = (col + 0.5) * spriteSize;
+    const y = (row + 0.5) * spriteSize;
+    atlasCtx.shadowBlur = row >= 5 ? 9 : 4;
+    atlasCtx.shadowColor = color;
+    atlasCtx.fillStyle = color;
+    atlasCtx.fillText(glyph, x, y);
+  });
+});
+
+function sprite(glyph, color, x, y, opacity) {
+  ctx.globalAlpha = Math.max(0, Math.min(1, opacity));
+  ctx.drawImage(atlas, glyph * spriteSize, color * spriteSize, spriteSize, spriteSize,
+    x - spriteSize / 2, y - spriteSize / 2, spriteSize, spriteSize);
+}
+
+function label(content, x, y, font, fill, align = "left") {
+  ctx.font = font;
+  ctx.fillStyle = fill;
+  ctx.textAlign = align;
+  ctx.textBaseline = "alphabetic";
+  ctx.fillText(content, x, y);
+}
+
+function rule(x, y, x2, color) {
+  ctx.fillStyle = color;
+  ctx.fillRect(x, y, x2 - x, 1);
+}
+
+function arrange(w, h) {
+  const wide = w >= 680 && w / h >= 1.08;
+  const margin = wide ? Math.max(30, Math.min(80, w * .047)) : Math.max(13, w * .055);
+  ctx.font = 'italic 100px Georgia, "Times New Roman", serif';
+  const titleFit = (w - 2 * margin) * 100 / ctx.measureText("Christmas.exe").width;
+  const titleSize = Math.min(wide ? 102 : 72, titleFit, h * .116);
+  const eyebrowY = Math.max(17, Math.min(49, h * .065));
+  const titleY = eyebrowY + titleSize * .97;
+  const bottom = h - Math.max(22, Math.min(52, h * .065));
+  const stageTop = titleY + Math.max(9, h * .019);
+  const stageBottom = bottom - Math.max(10, h * .024);
+  const stageHeight = stageBottom - stageTop;
+  const available = w - margin * 2;
+  const gap = Math.min(32, Math.max(12, w * .025));
+  const panelWidth = wide ? Math.min(730, available * .41) : Math.min(720, available);
+  const panelHeight = wide ? Math.min(570, stageHeight * .83) : Math.min(390, stageHeight * .37);
+  const panelX = wide ? w - margin - panelWidth : (w - panelWidth) / 2;
+  const panelY = wide ? stageBottom - panelHeight - stageHeight * .04 : stageBottom - panelHeight;
+  const treeWidth = wide ? panelX - margin - gap : available;
+  const treeHeight = wide ? stageHeight : panelY - gap - stageTop;
+  const treeScale = Math.max(.05, Math.min(treeWidth / 650, treeHeight / 989));
+  const treeScaleX = Math.min(treeWidth / 650, treeScale * (wide ? 1.36 : 1.10));
+  return {
+    margin, titleSize, titleY, eyebrowY, bottom,
+    panel: { x: panelX, y: panelY, width: panelWidth, height: panelHeight },
+    tree: { scale: treeScale, scaleX: treeScaleX, x: margin + (treeWidth - 640 * treeScaleX) / 2,
+      y: stageTop + (treeHeight - 989 * treeScale) / 2 - 426 * treeScale }
+  };
+}
+
+function resize() {
+  const bounds = canvas.getBoundingClientRect();
+  width = Math.max(1, bounds.width);
+  height = Math.max(1, bounds.height);
+  pixelRatio = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(4200000 / (width * height)));
+  canvas.width = Math.max(1, Math.round(width * pixelRatio));
+  canvas.height = Math.max(1, Math.round(height * pixelRatio));
+  layout = arrange(width, height);
+}
+
+function sceneBackground(t) {
+  const { margin, titleSize, titleY, eyebrowY } = layout;
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, width, height);
+  for (const f of flakes) {
+    const x = f.x * width + 8 * Math.sin(t * .73 + f.phase);
+    const y = (f.y * height + t * f.speed) % height;
+    ctx.globalAlpha = 0.18 + 0.43 * (0.5 + 0.5 * Math.cos(f.phase + 1.5 * t));
+    ctx.fillStyle = "#a4b7ba";
+    ctx.fillRect(x, y, f.size * .74, f.size * .74);
+  }
+  ctx.globalAlpha = 1;
+  const smallFont = (width >= 680 ? 13 : 10) + "px " + mono;
+  label("Project by Golf", margin, eyebrowY, smallFont, "#94aaa5");
+  label("ASCII / 3D", width - margin, eyebrowY, smallFont, "#94aaa5", "right");
+  rule(margin, eyebrowY + 10, width - margin, "#263437");
+  label("Christmas.exe", margin - 3, titleY,
+    'italic ' + titleSize + 'px Georgia, "Times New Roman", serif', "#f2e9d4");
+}
+
+function drawTreeBase(t) {
+  const underTree = Math.min(1, t / 2);
+  ctx.globalAlpha = underTree;
+  for (let i = 0; i < 4; i++) {
+    ctx.strokeStyle = ["#233b34", "#1a3229", "#16271f", "#101f19"][i];
+    ctx.beginPath();
+    ctx.ellipse(320, 1241 + 9 * i, 162 + 29 * i, 14 + 5 * i, 0, 0, tau);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawTree(t) {
+  const a = t * 0.76;
+  const ca = Math.cos(a);
+  const sa = Math.sin(a);
+  frontDepth.fill(-Infinity);
+  frontPoint.fill(-1);
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i];
+    if (p.reveal > t) continue;
+    const x = p.x * ca + p.z * sa;
+    const z = -p.x * sa + p.z * ca;
+    const scale = 1 / (1 - z * 0.18);
+    const sx = 320 + x * 247 * scale;
+    const sy = 1199 - (p.y * 627 + z * 54) * scale;
+    const col = Math.floor((sx - grid.x) / grid.w);
+    const row = Math.floor((sy - grid.y) / grid.h);
+    if (col < 0 || col >= grid.columns || row < 0 || row >= grid.rows) continue;
+    const cell = row * grid.columns + col;
+    if (z + p.priority <= frontDepth[cell]) continue;
+    frontDepth[cell] = z + p.priority;
+    frontFloat[cell] = z;
+    frontPoint[cell] = i;
+  }
+  let visible = 0;
+  for (let i = 0; i < gridSize; i++) {
+    if (frontPoint[i] < 0) continue;
+    const p = points[frontPoint[i]];
+    const hue = p.color;
+    const z = frontFloat[i];
+    const buildGlow = 0.24 * Math.max(0, 1 - (t - p.reveal) * 4);
+    const sparkle = hue === 6 || hue === 9 ? 0.17 * Math.cos(p.phase + 3.9 * t) : 0;
+    const brightness = 0.76 + 0.36 * z + 0.09 * p.y + buildGlow + sparkle;
+    sprite(p.glyph, hue, grid.x + (i % grid.columns + 0.5) * grid.w,
+      grid.y + (Math.floor(i / grid.columns) + 0.5) * grid.h, brightness);
+    visible++;
+  }
+
+  const starLight = Math.min(1, Math.max(0, (t - 9.25) * 2.25));
+  if (starLight > 0) {
+    const aura = ctx.createRadialGradient(320, 518, 1, 320, 518, 100);
+    aura.addColorStop(0, "rgba(250,196,91,.24)");
+    aura.addColorStop(1, "rgba(250,196,91,0)");
+    ctx.globalAlpha = starLight;
+    ctx.fillStyle = aura;
+    ctx.fillRect(220, 418, 200, 200);
+    star.forEach((line, row) => [...line].forEach((ch, col) => {
+      if (ch === " ") return;
+      sprite(glyphs.indexOf(ch), ch === "@" ? 6 : 5, 320 + (col - 6) * 10,
+        460 + row * 11, starLight * (0.86 + 0.14 * Math.cos(t * 4 + col)));
+    }));
+  }
+  ctx.globalAlpha = 1;
+  label("ROTATION", 70, 1362, "16px " + mono, "#8ea79e");
+  label(((a * 180 / Math.PI) % 360).toFixed(1).padStart(5, "0") + "°",
+    70, 1399, "26px " + mono, "#f3e9d6");
+  label("VISIBLE GLYPHS", 350, 1362, "16px " + mono, "#8ea79e");
+  label(visible.toLocaleString("en-US"), 350, 1399, "26px " + mono, "#f3e9d6");
+}
+
+const presents = [
+  { x: 186, y: 1237, size: 9.5, time: 10.35, colors: ["#9d253e", "#dc556c", "#ffd88b"] },
+  { x: 416, y: 1243, size: 8.4, time: 11.04, colors: ["#346f63", "#62aa88", "#efd18a"] },
+  { x: 482, y: 1251, size: 6.6, time: 11.73, colors: ["#763e88", "#b67ec6", "#f0aec2"] }
+];
+
+const boxArt = [
+  "  3 3  ",
+  "   3   ",
+  "2223222",
+  "1113111",
+  "1113111",
+  "3333333",
+  "1113111",
+  "1113111"
+];
+
+function pixelArt(art, colors, x, y, cell) {
+  art.forEach((row, dy) => {
+    for (let dx = 0; dx < row.length; dx++) {
+      const color = colors[row[dx]];
+      if (!color) continue;
+      ctx.fillStyle = color;
+      ctx.fillRect(x + dx * cell, y + dy * cell, cell * .91, cell * .91);
+    }
+  });
+}
+
+function drawPresents(t) {
+  for (const gift of presents) {
+    if (t < gift.time) continue;
+    const age = t - gift.time;
+    const fall = Math.min(1, age / .48);
+    const bounce = Math.max(0, 1 - Math.abs((age - .60) / .12)) * 15;
+    const offset = -64 * (1 - fall * fall) - bounce;
+    ctx.globalAlpha = Math.min(1, age * 6);
+    pixelArt(boxArt, { 1: gift.colors[0], 2: gift.colors[1], 3: gift.colors[2] },
+      gift.x - 3.5 * gift.size, gift.y + offset - 8 * gift.size, gift.size);
+    if (age > .48 && age < .86) {
+      ctx.globalAlpha = 1 - (age - .48) / .38;
+      label("*  +  *", gift.x, gift.y + 18, "13px " + mono, "#fad38c", "center");
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+const sleighArt = [
+  "       RR             ",
+  "      RRRW            ",
+  "      WWFW            ",
+  "      WFFW            ",
+  "  M  RRRW   DD        ",
+  " MMM RRRR   DDDD      ",
+  "MMMMWRRRRWYDDDDDY     ",
+  " RRRRRRRRRRRRRRR   Y  ",
+  " RYRRRYRRRYRRRR   Y   ",
+  "  RRRRRRRRRRRR  YY    ",
+  "   Y      Y     Y     ",
+  "   YYYYYYYYYYYYYY     "
+];
+const deerArt = [
+  "         Y Y ",
+  "         YYYY",
+  "          DD ",
+  "          DDF",
+  "         DD  ",
+  " DDDDDDDDD   ",
+  " DDDDDDDD    ",
+  "  D   DD     ",
+  " D     D     "
+];
+const flightColors = {
+  R: "#ec5366", W: "#fff1d3", F: "#ffc498",
+  M: "#886aab", D: "#c99461", Y: "#eccc86"
+};
+
+function drawFlight(t) {
+  const travel = (t - 13.05) / 4.0;
+  if (travel < 0 || travel > 1) return;
+  const cell = Math.max(1.85, Math.min(5, width / 245, height / 168));
+  const span = 62 * cell;
+  const x = -span + (width + span + 10) * travel;
+  const y = layout.tree.y + 533 * layout.tree.scale - Math.sin(travel * Math.PI) * height * .045;
+  for (let i = 0; i < 22; i++) {
+    ctx.globalAlpha = .63 * (1 - i / 22);
+    label(i % 4 === 0 ? "+" : ".", x - i * cell * 1.6, y + 8 * cell + Math.sin(i * .9) * 13,
+      Math.round(cell * 3.4) + "px " + mono, "#f8c882");
+  }
+  ctx.globalAlpha = 1;
+  pixelArt(sleighArt, flightColors, x, y, cell);
+  ctx.strokeStyle = "#bd9a6c";
+  ctx.beginPath();
+  ctx.moveTo(x + 15 * cell, y + 6.5 * cell);
+  ctx.lineTo(x + 29 * cell, y + 4.4 * cell);
+  ctx.lineTo(x + 47 * cell, y + 3.4 * cell);
+  ctx.stroke();
+  pixelArt(deerArt, flightColors, x + 24 * cell, y + .6 * cell + Math.sin(t * 10) * cell, cell);
+  pixelArt(deerArt, flightColors, x + 43 * cell, y - 1.2 * cell + Math.sin(t * 10 + 1.2) * cell, cell);
+}
+
+const code = [
+  "# Seed the scene",
+  "scene = Scene(120)",
+  "tree = AsciiTree()",
+  "scene.add(tree)",
+  "",
+  "# Grow from the trunk",
+  'tree.reveal("trunk")',
+  "for branch in tree:",
+  "    branch.grow(t)",
+  "    tree.rotate_y(t)",
+  "",
+  "# Wrap in gold",
+  "ribbon = Helix(4)",
+  "tree.attach(ribbon)",
+  "",
+  "# Hang the lights",
+  "tree.hang(ornaments)",
+  "for bulb in lights:",
+  "    bulb.on(t)",
+  "    bulb.glow(t)",
+  "",
+  "# Light the star",
+  "star.light_up(t)",
+  "scene.add(star)",
+  "",
+  "# Gifts under the tree",
+  "for gift in presents:",
+  "    gift.drop(t)",
+  "",
+  "# Santa flies past",
+  "sleigh.take_off(t)",
+  "sleigh.fly_across(t)",
+  "trail.sparkle(t)",
+  "",
+  "# Hold the scene",
+  "scene.keep_spinning()"
+];
+
+const cues = [
+  [0, 1], [.45, 6], [1.25, 7], [2.55, 8], [3.85, 9],
+  [5.02, 12], [5.75, 13], [6.4, 16], [6.8, 18], [8.2, 19],
+  [9.25, 22], [9.80, 23], [10.15, 26], [10.35, 27], [12.60, 29],
+  [13.05, 30], [14.10, 31], [15.65, 32], [17.05, 35],
+  [duration, 35]
+];
+
+const tokens = code.map(line => Array.from(line.matchAll(/#[^\n]*|"[^"]*"|\b(?:for|in)\b|\b\d+\b|\.[a-z_]+|./g), m => ({
+  text: m[0], index: m.index,
+  color: m[0][0] === "#" ? "#829b9b" : m[0][0] === '"' ? "#f2be78" :
+    /^(for|in)$/.test(m[0]) ? "#eda7bf" : /^\d+$/.test(m[0]) ? "#efc385" :
+    m[0][0] === "." ? "#9adcb6" : "#d4e1dd"
+})));
+
+function drawCode(t) {
+  const { x, y, width, height } = layout.panel;
+  // The wider panels use larger code type. The line-height cap keeps short screens readable.
+  const fontSize = Math.min(27, Math.max(12, width / 23), height / 9.5);
+  const rowHeight = fontSize * 1.65;
+  const head = Math.min(57, Math.max(32, height * .17));
+  const left = fontSize * 2.85;
+  const baselineStart = y + head + rowHeight * .82;
+  ctx.fillStyle = "#080b0c";
+  ctx.strokeStyle = "#36494a";
+  ctx.beginPath();
+  ctx.roundRect(x, y, width, height, 13);
+  ctx.fill();
+  ctx.stroke();
+  rule(x + 1, y + head, x + width - 1, "#2b3b3d");
+  ctx.fillStyle = "#a0dfb6";
+  ctx.beginPath();
+  ctx.arc(x + 18, y + head / 2, 3.5, 0, tau);
+  ctx.fill();
+  label("winter.py", x + 32, y + head / 2 + 4, Math.min(19, fontSize) + "px " + mono, "#d7e6df");
+  label("LIVE", x + width - 16, y + head / 2 + 4, Math.min(14, fontSize) + "px " + mono,
+    "#9ab2a7", "right");
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x + 4, y + head + 2, width - 8, height - head - 8);
+  ctx.clip();
+  const cue = cues.findIndex(([start]) => start > t) - 1;
+  const [start, line] = cues[cue];
+  const oldLine = cues[Math.max(0, cue - 1)][1];
+  const context = Math.max(1, Math.floor((height - head) / rowHeight * .60));
+  const target = Math.max(0, line - context);
+  const old = Math.max(0, oldLine - context);
+  const fraction = Math.min(1, (t - start) / .43);
+  const view = old + (target - old) * fraction * fraction * (3 - 2 * fraction);
+  const typeTime = Math.min(.48, (cues[cue + 1][0] - start) * .86);
+  const count = Math.min(code[line].length, 1 + Math.floor(code[line].length * (t - start) / typeTime));
+  const codeFont = fontSize + "px " + mono;
+  ctx.font = codeFont;
+  const advance = ctx.measureText("M").width;
+
+  code.forEach((source, index) => {
+    const baseline = baselineStart + (index - view) * rowHeight;
+    if (baseline < y + head - rowHeight || baseline > y + height + rowHeight) return;
+    if (index === line) {
+      ctx.fillStyle = "#142722";
+      ctx.fillRect(x + 8, baseline - fontSize, width - 16, fontSize * 1.25);
+      ctx.fillStyle = "#8bd5a8";
+      ctx.fillRect(x + 8, baseline - fontSize, 2, fontSize * 1.25);
+    }
+    label(String(index + 1).padStart(2, "0"), x + left - 12, baseline, fontSize * .76 + "px " + mono,
+      index === line ? "#bad1c6" : "#526d6c", "right");
+    if (index > line) return;
+    for (const token of tokens[index]) {
+      const text = index === line ? token.text.slice(0, Math.max(0, count - token.index)) : token.text;
+      if (text) label(text, x + left + token.index * advance, baseline, codeFont, token.color);
+    }
+    if (index === line && (count < source.length || Math.floor(t * 3.3) % 2 === 0)) {
+      ctx.fillStyle = "#abe5bb";
+      ctx.fillRect(x + left + count * advance, baseline - fontSize * .75, 2, fontSize * .86);
+    }
+  });
+  ctx.restore();
+}
+
+function draw(t) {
+  ctx.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
+  sceneBackground(t);
+  drawFlight(t);
+  ctx.save();
+  ctx.translate(layout.tree.x, layout.tree.y);
+  ctx.scale(layout.tree.scaleX, layout.tree.scale);
+  drawTreeBase(t);
+  drawTree(t);
+  drawPresents(t);
+  ctx.restore();
+  drawCode(t);
+
+  const { margin, bottom } = layout;
+  const lineWidth = width - margin * 2;
+  rule(margin, bottom, width - margin, "#263437");
+  ctx.fillStyle = "#9bd5b1";
+  ctx.fillRect(margin, bottom, lineWidth * t / duration, 1.5);
+  label(t.toFixed(2).padStart(5, "0") + " / " + duration + ".00 s",
+    width - margin, bottom + 17, "11px " + mono, "#93aaa2", "right");
+}
+
+window.addEventListener("resize", resize);
+resize();
+
+let playbackStart = performance.now();
+function tick(now) {
+  draw(((now - playbackStart) / 1000 + duration) % duration);
+  requestAnimationFrame(tick);
+}
+window.addEventListener("keydown", event => {
+  if (event.key.toLowerCase() === "r" && !event.repeat) playbackStart = performance.now();
+});
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
