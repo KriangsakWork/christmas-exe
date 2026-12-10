@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Christmas.exe · Project by Golf</title>
-<meta name="claude:search" content="Two 10-second ASCII scenes play in sequence. A snow globe with a snowman and falling snow follows a rotating 3D Christmas tree. The tree grows, gets a gold ribbon, lights and a star, twinkling 3D gifts drop, turn and orbit the base and a pixel-art sleigh flies past, while a code panel types out the steps live. Dark background with falling snow. Press R to restart.">
+<meta name="claude:search" content="Two 10-second ASCII scenes play in sequence. A twinkling snow globe with an ASCII snowman and shimmering snow follows a rotating 3D Christmas tree. The tree grows, gets a gold ribbon, lights and a star, twinkling 3D gifts drop, turn and orbit the base and a pixel-art sleigh flies past, while a code panel types out the steps live. Dark background with falling snow. Press R to restart.">
 
 <style>
   html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #000; }
@@ -466,12 +466,13 @@ function smoothStep(t) {
   return u * u * (3 - 2 * u);
 }
 
-function drawSnowball(x, y, radius, build) {
+function drawSnowball(x, y, radius, build, t) {
   if (build <= 0) return;
   ctx.font = "16px " + mono;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   const palette = ["#3d6292", "#638ab1", "#8fb7ce", "#b6d7e4", "#e5f4f7"];
+  const glints = ["#9ce9ff", "#d7f9ef", "#fff3bf", "#c2baff"];
   for (let iy = -radius; iy <= radius; iy += 10) {
     if (iy < radius * (1 - 2 * build)) continue;
     for (let ix = -radius; ix <= radius; ix += 9) {
@@ -483,17 +484,22 @@ function drawSnowball(x, y, radius, build) {
       const light = Math.max(0, Math.min(1, (nz * .80 - nx * .38 - ny * .43 + .24) * .82));
       const hash = Math.abs(ix * 31 + iy * 17);
       const shade = Math.min(4, Math.floor(light * 4.7 + (hash % 9) * .045));
-      ctx.fillStyle = palette[shade];
-      ctx.fillText(".:+*#@"[(hash + shade) % 6], x + ix, y + iy);
+      const pulse = Math.sin(t * (3.2 + hash % 7 * .46) + hash * .135);
+      const sparkles = hash % 5 === 0 && pulse > .45;
+      ctx.globalAlpha = sparkles ? .76 + .24 * pulse : .60 + .25 * light + pulse * .12;
+      ctx.fillStyle = sparkles ? glints[hash % glints.length] : palette[shade];
+      const glyph = sparkles ? (pulse > .88 ? "*" : "+") : ".:+*#@"[(hash + shade) % 6];
+      ctx.fillText(glyph, x + ix, y + iy);
     }
   }
+  ctx.globalAlpha = 1;
 }
 
 function drawSnowman(t) {
   const build = (start, duration) => smoothStep((t - start) / duration);
-  drawSnowball(320, 958, 111, build(globeBeats.body, .60));
-  drawSnowball(320, 833, 86, build(1.78, .59));
-  drawSnowball(320, 720, 64, build(2.10, .60));
+  drawSnowball(320, 958, 111, build(globeBeats.body, .60), t);
+  drawSnowball(320, 833, 86, build(1.78, .59), t);
+  drawSnowball(320, 720, 64, build(2.10, .60), t);
 
   ctx.save();
   ctx.globalAlpha = build(globeBeats.scarf, .50);
@@ -544,6 +550,14 @@ function drawSnowman(t) {
   ctx.fillRect(282, 615, 12, 49);
   ctx.fillStyle = "#b55c6c";
   ctx.fillRect(280, 652, 80, 10);
+
+  const detailOpacity = ctx.globalAlpha;
+  for (let i = 0; i < 14; i++) {
+    const pulse = .5 + .5 * Math.sin(t * 5.1 + i * 2.4);
+    ctx.globalAlpha = detailOpacity * (.2 + pulse * .8);
+    label(pulse > .8 ? "+" : ".", 266 + i * 8.4, 788, "13px " + mono, "#ffc3b7", "center");
+    if (i < 9) label(pulse > .8 ? "+" : ".", 288 + i * 8, 647, "12px " + mono, "#a9ddf6", "center");
+  }
   ctx.restore();
 }
 
@@ -554,8 +568,11 @@ function drawGlobeSnow(t, foreground) {
     if ((flake.layer > .55) !== foreground) continue;
     const x = globe.x + flake.x * globe.radius * .96 + Math.sin(t * 1.6 + flake.phase) * 22;
     const y = globe.y - globe.radius + (flake.y * 540 + elapsed * flake.speed) % 540;
-    ctx.globalAlpha = fall * (.29 + flake.layer * .67) * (.72 + .28 * Math.cos(t * 2.5 + flake.phase));
-    label(flake.glyph, x, y, (foreground ? 22 : 14) + "px " + mono, "#e5f6ff", "center");
+    const pulse = .5 + .5 * Math.cos(t * 4.5 + flake.phase);
+    const bright = pulse > .90;
+    ctx.globalAlpha = fall * (.31 + flake.layer * .65) * (.28 + pulse * .72);
+    label(bright ? "+" : flake.glyph, x, y, (foreground ? 22 : 14) + "px " + mono,
+      bright ? "#ecfcff" : foreground ? "#a9d6ed" : "#80a6c9", "center");
   }
   ctx.globalAlpha = 1;
 }
@@ -568,8 +585,8 @@ function drawSnowGlobe(t) {
   ctx.arc(x, y, radius, 0, tau);
   ctx.clip();
   const glass = ctx.createRadialGradient(x - 90, y - 102, 20, x, y, radius);
-  glass.addColorStop(0, "#152940");
-  glass.addColorStop(1, "#08131e");
+  glass.addColorStop(0, "#102235");
+  glass.addColorStop(1, "#03090f");
   ctx.globalAlpha = build;
   ctx.fillStyle = glass;
   ctx.fillRect(x - radius, y - radius, 2 * radius, 2 * radius);
@@ -610,8 +627,19 @@ function drawSnowGlobe(t) {
   ctx.arc(x, y, radius - 24, 3.67, 4.22);
   ctx.stroke();
   ctx.lineCap = "butt";
-  label("+", 144, 664, "26px " + mono, "#e6f8ff", "center");
-  label("+", 525, 970, "21px " + mono, "#98b8d2", "center");
+  const rimGlyphs = ["·", ".", "+", "*"];
+  for (let i = 0; i < 106 * build; i++) {
+    const angle = -Math.PI / 2 + i * tau / 106;
+    const pulse = .5 + .5 * Math.sin(t * 4.1 + i * 2.61);
+    const radiusOffset = i % 4 === 0 ? -4 : 5;
+    const markX = x + Math.cos(angle) * (radius + radiusOffset);
+    const markY = y + Math.sin(angle) * (radius + radiusOffset);
+    ctx.globalAlpha = build * (.26 + pulse * .68);
+    const mark = rimGlyphs[pulse > .89 ? 3 : pulse > .69 ? 2 : i % 2];
+    label(mark, markX, markY + 5, (pulse > .89 ? 21 : 15) + "px " + mono,
+      i % 7 === 0 ? "#ffe6b0" : pulse > .69 ? "#d4fbff" : "#9ab4ed", "center");
+  }
+  ctx.globalAlpha = build;
 
   const base = ctx.createLinearGradient(116, baseY, 524, baseY + 105);
   base.addColorStop(0, "#192d49");
@@ -630,7 +658,11 @@ function drawSnowGlobe(t) {
   ctx.fill();
   rule(126, baseY + 31, 514, "#657189");
   rule(126, baseY + 94, 514, "#aa9580");
-  label("✦", 320, baseY + 77, "34px " + mono, "#e8c893", "center");
+  for (let i = 0; i < 23; i++) {
+    const pulse = .5 + .5 * Math.sin(t * 3.4 + i * 1.8);
+    ctx.globalAlpha = build * (.28 + pulse * .61);
+    label(pulse > .83 ? "+" : ".", 145 + i * 16, baseY + 67, "17px " + mono, "#edcc9c", "center");
+  }
   ctx.globalAlpha = 1;
   label("SCENE 02", 70, 1362, "16px " + mono, "#8ea7ba");
   label("SNOW GLOBE", 70, 1399, "26px " + mono, "#edf6ff");
