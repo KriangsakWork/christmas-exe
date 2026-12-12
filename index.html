@@ -487,254 +487,195 @@ function drawFlight(t) {
 }
 
 // ---- Scene 02: snow globe --------------------------------------------------
-// Globe space: the glass is a unit sphere, 1 = 277 px, seen slightly from above.
-const globe = { x: 320, y: 819, radius: 277 };
-const globeBeats = { glass: .24, body: 1.35, scarf: 2.8, hat: 3.12, snow: 3.45 };
-const globeSnow = Array.from({ length: 196 }, () => ({
-  x: random() * 2 - 1, y: random(), speed: 22 + random() * 55,
-  phase: random() * tau, layer: random(), glyph: random() < .25 ? 3 : 0
-}));
-
-function projectGlobe(x, y, z, ca, sa) {
-  const rx = x * ca + z * sa;
-  projZ = -x * sa + z * ca;
-  const s = 1 / (1 - projZ * .12);
-  projX = globe.x + rx * globe.radius * s;
-  projY = globe.y - (y * globe.radius - projZ * 30) * s;
-}
-
+// Local coordinates are centred on the glass. Render back to front.
 function smoothStep(t) {
   const u = Math.max(0, Math.min(1, t));
   return u * u * (3 - 2 * u);
 }
 
-function fibonacci(n, visit) {
-  for (let i = 0; i < n; i++) {
-    const y = 1 - 2 * (i + .5) / n;
-    const r = Math.sqrt(1 - y * y);
-    const a = i * 2.399963;
-    visit(r * Math.cos(a), y, r * Math.sin(a), i);
-  }
-}
-
-// Glass: static shell, bright only along the silhouette plus one highlight arc.
-const glassPoints = [];
-fibonacci(7000, (x, y, z, i) => {
-  const rim = 1 - Math.abs(z);
-  const around = ((Math.atan2(x, y) + tau) % tau) / tau;
-  const arc = Math.atan2(y, x);
-  const radial = Math.hypot(x, y);
-  const highlight = z > 0 && arc > 2.05 && arc < 2.6 && radial > .74 && radial < .9;
-  glassPoints.push({
-    x, y, z, phase: i * 2.61, reveal: globeBeats.glass + around * .92,
-    color: highlight ? 16 : rim > .9 ? 19 : 15,
-    glyph: highlight ? 3 : rim > .93 ? 2 : rim > .8 ? 1 : 0,
-    base: highlight ? .85 : .04 + .95 * Math.pow(rim, 3.2),
-    priority: highlight ? 3 : -4
-  });
-});
-
-// Wooden-style plinth with a band of twinkling lights.
-const basePoints = [];
-for (let j = 0; j <= 7; j++) {
-  const y = -.93 - j * .042;
-  for (let i = 0; i < 200; i++) {
-    const a = i / 200 * tau;
-    const lights = j === 4 && i % 5 === 0;
-    basePoints.push({
-      x: .80 * Math.cos(a), y, z: .80 * Math.sin(a), phase: i * 1.8, sparkle: lights,
-      color: lights ? 5 : j === 0 ? 19 : j === 7 ? 6 : 20,
-      glyph: lights ? 2 : j === 0 || j === 7 ? 1 : (i + j) % 2 ? 1 : 7
-    });
-  }
-}
-for (let r = .58; r < .80; r += .045) {
-  const n = Math.round(230 * r);
-  for (let i = 0; i < n; i++) {
-    const a = i / n * tau;
-    basePoints.push({ x: r * Math.cos(a), y: -.93, z: r * Math.sin(a), phase: i, color: 20, glyph: 1 });
-  }
-}
-
-// Snowman: rotates inside the static glass.
-const snowman = [];
-const snowGlyphs = [0, 1, 2, 3, 4, 5, 6];
-const balls = [
-  { cy: -.46, r: .40, start: globeBeats.body, dur: .60 },
-  { cy: -.04, r: .30, start: 1.78, dur: .59 },
-  { cy: .34, r: .22, start: 2.10, dur: .60 }
-];
-for (const ball of balls) {
-  fibonacci(Math.round(9800 * ball.r * ball.r), (nx, ny, nz) => {
-    const tone = ny + (random() - .5) * .7;
-    snowman.push({
-      x: nx * ball.r, y: ball.cy + ny * ball.r, z: nz * ball.r, nx, nz,
-      reveal: ball.start + (ny + 1) / 2 * ball.dur, priority: 0,
-      color: tone > .25 ? 16 : tone > -.45 ? 19 : 15,
-      glyph: snowGlyphs[Math.floor(random() * snowGlyphs.length)]
-    });
-  });
-}
-for (let r = .05; r < .55; r += .035) {
-  const n = Math.round(120 * r) + 4;
-  for (let i = 0; i < n; i++) {
-    const a = i / n * tau + r * 7;
-    snowman.push({ x: r * Math.cos(a), y: -.85, z: r * Math.sin(a), nx: 0, nz: .3,
-      reveal: globeBeats.body - .4 + r, priority: -.5, color: i % 3 ? 19 : 16, glyph: i % 2 });
-  }
-}
-
-function addBit(x, y, z, color, glyph, reveal, priority = .05) {
-  snowman.push({ x, y, z, color, glyph, reveal, priority });
-}
-function onSphere(ball, dx, dy, dz) {
-  const len = Math.hypot(dx, dy, dz);
-  return [dx / len * ball.r, ball.cy + dy / len * ball.r, dz / len * ball.r];
-}
-function coal(pos, reveal) {
-  for (const [ox, oy] of [[0, 0], [-.014, 0], [.014, 0], [0, .016], [0, -.016]]) {
-    addBit(pos[0] + ox, pos[1] + oy, pos[2] + .006, 17, ox || oy ? 4 : 5, reveal);
-  }
-}
-const head = balls[2];
-const middle = balls[1];
-coal(onSphere(head, -.36, .30, .88), 2.45);
-coal(onSphere(head, .36, .30, .88), 2.45);
-for (let i = 0; i < 5; i++) {
-  const a = -.55 + i * .275;
-  const p = onSphere(head, Math.sin(a) * .62, -.42 + .12 * Math.cos(a * 2.4), Math.cos(a));
-  addBit(p[0], p[1], p[2] + .01, 17, 1, 2.6);
-}
-for (const k of [.48, .10, -.30]) coal(onSphere(middle, 0, k, Math.sqrt(1 - k * k)), 2.25);
-for (let L = 0; L <= .17; L += .008) {
-  const r = .034 * (1 - L / .19);
-  for (let i = 0; i < 6; i++) {
-    const a = i / 6 * tau;
-    addBit(r * Math.cos(a), head.cy - .01 + r * Math.sin(a), head.r - .01 + L,
-      18, L > .14 ? 3 : 4, 2.55, .06);
-  }
-}
-for (const side of [-1, 1]) {
-  const twig = [[.27, .0, .62, .24], [.50, .155, .60, .33], [.53, .175, .68, .17]];
-  for (const [x0, y0, x1, y1] of twig) {
-    const steps = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / .011);
-    for (let i = 0; i <= steps; i++) {
-      addBit(side * (x0 + (x1 - x0) * i / steps), y0 + (y1 - y0) * i / steps, 0,
-        4, i % 3 ? 4 : 2, globeBeats.scarf, 0);
-    }
-  }
-}
-for (let i = 0; i < 64; i++) {
-  const u = i / 64 * tau;
-  for (let j = 0; j < 10; j++) {
-    const v = j / 10 * tau;
-    const R = .215 + .052 * Math.cos(v);
-    const stripe = Math.floor(i / 4) % 2;
-    addBit(R * Math.cos(u), .13 + .052 * Math.sin(v), R * Math.sin(u),
-      stripe ? 10 : 11, stripe ? 4 : 7, globeBeats.scarf + i / 64 * .25, .02);
-  }
-}
-for (let j = 0; j <= 16; j++) {
-  for (let i = -3; i <= 3; i++) {
-    const a = .95 + i * .045;
-    const y = .11 - j * .017;
-    const stripe = Math.floor(j / 3) % 2;
-    addBit(.30 * Math.cos(a), y, .30 * Math.sin(a), stripe ? 10 : 11,
-      j === 16 ? 1 : stripe ? 4 : 7, globeBeats.scarf + .25 + j * .012, .04);
-  }
-}
-for (let r = .10; r <= .27; r += .016) {
-  const n = Math.round(260 * r);
-  for (let i = 0; i < n; i++) {
-    const a = i / n * tau;
-    addBit(r * Math.cos(a), .53, r * Math.sin(a), 20, r > .25 ? 1 : 4, globeBeats.hat, .01);
-  }
-}
-for (let y = .53; y <= .78; y += .014) {
-  const band = y > .55 && y < .61;
-  for (let i = 0; i < 44; i++) {
-    const a = i / 44 * tau;
-    addBit(.15 * Math.cos(a), y, .15 * Math.sin(a), band ? 11 : 20,
-      band ? 4 : (i + Math.round(y * 70)) % 2 ? 7 : 4, globeBeats.hat + (y - .53) * .8, .01);
-  }
-}
-for (let r = 0; r <= .15; r += .018) {
-  const n = Math.max(1, Math.round(260 * r));
-  for (let i = 0; i < n; i++) {
-    const a = i / n * tau;
-    addBit(r * Math.cos(a), .78, r * Math.sin(a), 20, 4, globeBeats.hat + .2, .01);
-  }
-}
-
-function snowmanAngle(t) {
-  return (t - 2.6) * .9;
-}
+const globeFlakes = Array.from({length: 208}, () => ({
+  x: random()*600-300, y: random()*600, z: random(), phase: random()*tau
+}));
+const bulbs = [6, 10, 21, 22, 14, 7];
 
 function drawGlobeScene(t) {
-  clearGrid();
-  const build = smoothStep((t - globeBeats.glass) / .92);
-
-  for (const p of glassPoints) {
-    if (p.reveal > t) continue;
-    projectGlobe(p.x, p.y, p.z, 1, 0);
-    const arrive = Math.min(1, (t - p.reveal) * 5);
-    const flash = .5 * Math.max(0, 1 - (t - p.reveal) * 4);
-    const pulse = .78 + .22 * Math.sin(t * 4.1 + p.phase);
-    plot(projX, projY, projZ + p.priority, p, arrive * p.base * pulse + flash * p.base);
+  ctx.save();
+  ctx.translate(320, 864);
+  ctx.scale(1.06, 1.06);
+  const R = 310;
+  const rise = (start, span = .42) => smoothStep((t-start)/span);
+  const glass = rise(.12, .95);
+  const turn = .33*Math.sin((t-2.5)*1.05);
+  const drift = Math.sin(t*.74)*13;
+  function dot(x,y,c,g=3,a=1) {
+    if (a > .01) sprite(g,c,x,y,a);
   }
-
-  for (const p of basePoints) {
-    projectGlobe(p.x, p.y, p.z, 1, 0);
-    const shine = p.sparkle ? .5 * twinkle(t, p.phase, 3.4) : 0;
-    plot(projX, projY, projZ, p, build * (.40 + .30 * projZ + shine));
-  }
-
-  const a = snowmanAngle(t);
-  const ca = Math.cos(a);
-  const sa = Math.sin(a);
-  for (const p of snowman) {
-    if (p.reveal > t) continue;
-    projectGlobe(p.x, p.y, p.z, ca, sa);
-    const facing = p.nx === undefined ? projZ * 2.2 : -p.nx * sa + p.nz * ca;
-    const buildGlow = .3 * Math.max(0, 1 - (t - p.reveal) * 6);
-    const sparkle = p.color === 16 ? .22 * twinkle(t, p.x * 91 + p.y * 57, 3.6) : 0;
-    plot(projX, projY, projZ + p.priority, p, .62 + .36 * facing + buildGlow + sparkle);
-  }
-
-  const elapsed = Math.max(0, t - globeBeats.snow);
-  const fall = smoothStep(elapsed / .9);
-  if (fall > 0) {
-    for (const flake of globeSnow) {
-      const x = flake.x * .86 + Math.sin(t * 1.6 + flake.phase) * .07;
-      const y = .9 - (flake.y * 1.8 + elapsed * flake.speed / globe.radius) % 1.8;
-      const z = flake.layer * 1.6 - .8;
-      if (x * x + y * y + z * z > .86) continue;
-      projectGlobe(x, y, z, 1, 0);
-      const pulse = .5 + .5 * Math.cos(t * 4.5 + flake.phase);
-      flake.ref = flake.ref || { color: 16, glyph: flake.glyph };
-      flake.ref.glyph = pulse > .9 ? 2 : flake.glyph;
-      plot(projX, projY, projZ + .1, flake.ref, fall * (.35 + .65 * pulse) * (.55 + .35 * flake.layer));
+  function star(x,y,c,a,size=1) {
+    dot(x,y,c,3,a);
+    for (const d of [-1,1]) {
+      dot(x+10*d*size,y,c,2,a*.78);
+      dot(x,y+12*d*size,c,2,a*.9);
+      dot(x,y+23*d*size,c,0,a*.64);
     }
   }
+  function glow(x,y,r,color,alpha) {
+    ctx.globalAlpha = alpha;
+    const fill = ctx.createRadialGradient(x,y,0,x,y,r);
+    fill.addColorStop(0,color);
+    fill.addColorStop(1,"transparent");
+    ctx.fillStyle = fill;
+    ctx.fillRect(x-r,y-r,r*2,r*2);
+  }
+  glow(0,0,345,"#174267",glass*.78);
+  glow(0,285,270,"#c97731",glass*.17);
+  // Sweep a pair of arcs from the crown down to the brass foot.
+  for (let i=0;i<=68;i++) {
+    const a = i*.035;
+    const v = rise(.12+i*.013,.18);
+    for (const side of [-1,1]) {
+      const x = side*Math.sin(a), y = -Math.cos(a);
+      const flash = twinkle(t,i*.32+side,2.2);
+      dot(x*R,y*R,flash>.55?16:19,i%4?2:3,v*(.57+.43*flash));
+      dot(x*298,y*298,15,1,v*.55);
+    }
+  }
+  function snow(front) {
+    for (const f of globeFlakes) {
+      if ((f.z>.77)!==front) continue;
+      const x = f.x+16*Math.sin(f.phase+t*1.4)+drift;
+      const y = (f.y+t*(32+65*f.z))%600-300;
+      if (y>204 || x*x+y*y>289*289) continue;
+      if (front && Math.abs(x)<90 && Math.abs(y+44)<66) continue;
+      dot(x,y,16,f.z>.93?3:f.z>.58?2:0,rise(3.7)*(.3+.65*f.z));
+    }
+  }
+  snow(false);
+  // Crescent moon and distant spruce grove.
+  const sky = rise(.85);
+  for (let j=-5;j<=5;j++) for (let i=-6;i<=6;i++) {
+    const x=i*8, y=j*10;
+    if (x*x+y*y<2300 && (x-19)**2+(y+13)**2>1700)
+      dot(-153+x+drift*.32,-158+y,6,4,sky);
+  }
+  glow(-153,-158,92,"#ffd07b",sky*.21);
+  for (const [base,h] of [[-239,140],[-175,219],[235,180],[167,265]]) {
+    const x = base+drift*.62;
+    const top = 156-h;
+    for (let j=0;j<h/12;j++) {
+      const w = Math.floor((j*.22+(j%6)*.7));
+      for (let i=-w;i<=w;i++) {
+        const px = x+i*10, py = top+j*12;
+        if (px*px+py*py>285**2) continue;
+        const light = (j*3+i*7)%13===0;
+        dot(px,py,light?6:Math.abs(i)===w?21:12,light?3:2,
+          rise(.92+(h-j*12)/420)*(light?.45+.55*twinkle(t,j+i):.68));
+      }
+    }
+    star(x,top-7,6,rise(1.6)*(.62+.38*twinkle(t,h)),.72);
+  }
+  for (let j=-5;j<=5;j++) for (let i=-23;i<=23;i++) {
+    const d = (i/23)**2+(j/5.3)**2;
+    if (d<=1) dot(i*10,184+j*10,j<0?15:19,d>.83?3:1,rise(.75)*(.5+.4*d));
+  }
 
-  flushGrid();
-  label("SCENE 02", 70, 1362, "16px " + mono, "#8ea7ba");
-  label("SNOW GLOBE", 70, 1399, "26px " + mono, "#edf6ff");
-  label("SNOWFALL", 350, 1362, "16px " + mono, "#8ea7ba");
-  label(t >= globeBeats.snow ? "ACTIVE" : "PENDING", 350, 1399, "26px " + mono, "#edf6ff");
+  // Snowballs with a cool shadow on the lower right.
+  function ball(cy,r,start) {
+    for (let y=-r;y<=r;y+=11) for (let x=-r;x<=r;x+=9) {
+      const d = (x*x+y*y)/(r*r);
+      if (d>1) continue;
+      const light = Math.sqrt(1-d)*.77-(x+y)*.32/r;
+      const shine = twinkle(t,x*7+y*1.7,3);
+      dot(x,y+cy,light>.54?16:light>.13?19:15,d>.9?3:light>.6?4:2,
+        rise(start+.48*(1-y/r),.2)*(.72+shine*.28));
+    }
+  }
+  for (const side of [-1,1]) {
+    const lift = side>0?17*Math.sin(t*4)*rise(4):0;
+    for (let i=0;i<12;i++) {
+      const x = side*(80+i*9), y = 62-i*(7+lift/11);
+      dot(x,y,4,4,rise(2.55+i*.03));
+      if (i>7) dot(side*152,y-(i-7)*5,4,3,rise(2.9));
+    }
+  }
+  ball(102,109,1.28);
+  ball(-51,82,2.05);
+  function coal(x,y,r) {
+    ctx.globalAlpha = rise(2.95);
+    ctx.fillStyle = "#061321";
+    ctx.beginPath();
+    ctx.arc(x,y,r,0,tau);
+    ctx.fill();
+    dot(x-2,y-3,16,0,rise(3));
+  }
+  for (const y of [82,123,162]) coal(63*turn,y,10);
+  const face = 74*turn;
+  for (const side of [-1,1]) {
+    coal(face+side*31,-65,11);
+    for (let i=-1;i<=1;i++) dot(face+side*48+i*8,-37,7,4,rise(3));
+  }
+  for (let i=-3;i<=3;i++) coal(face+i*10,-12-i*i*1.45,5.6);
+  for (let i=0;i<5;i++) {
+    dot(face+i*8,-43+i,18,4,rise(3));
+    if (i<3) dot(face+i*8,-36,18,4,rise(3));
+  }
+  // Wind-blown striped scarf and tilted stocking cap.
+  for (let j=0;j<9;j++) for (let i=-1;i<=1;i++)
+    dot(-54+face*.5+i*10-j*2+Math.sin(t*4-j*.38)*j,44+j*11,j%4===2?6:10,4,rise(3.12+j*.035));
+  for (let i=-8;i<=8;i++) for (let j=0;j<3;j++)
+    dot(i*10,18+j*11-i*i*.16,(i+8)%5===0?6:j===2?11:10,4,rise(3.08+i*.015));
+  ctx.save();
+  ctx.translate(0,-109);
+  ctx.rotate(-.13);
+  for (let j=1;j<=8;j++) for (let i=-7;i<=7;i++) {
+    if (Math.abs(i)>7.8-j*.77) continue;
+    dot(i*10+j*j*.76,-j*11,i>3?11:j===4?7:10,4,rise(3.35+j*.04));
+  }
+  for (let i=-8;i<=8;i++) for(let j=0;j<2;j++)
+    dot(i*10,j*11-i*i*.13,14,4,rise(3.35));
+  for(let i=-2;i<=2;i++) for(let j=-2;j<=2;j++)
+    if(i*i+j*j<=5) dot(56+i*9,-94+j*10,16,3,rise(3.7));
+  ctx.restore();
+  snow(true);
+  // Reflections travel across the curved edge of the glass.
+  for (const [side,angle] of [[-1,.88],[1,1.47]]) {
+    for(let i=-10;i<=10;i++) {
+      const a=angle+i*.037+.08*Math.sin(t*1.3);
+      for(let k=0;k<2;k++) {
+        const r=278-k*12;
+        dot(side*r*Math.sin(a),-r*Math.cos(a),16,k?1:2,glass*(1-i*i/110)*.91);
+      }
+    }
+  }
+  for (const [x,y] of [[-235,-202],[104,-292],[299,81],[-284,124],[75,-220],[223,-139]]) {
+    const pulse = twinkle(t,x,3);
+    star(x,y,14,glass*(.32+.68*pulse),.7+pulse*.6);
+  }
+  // Inlaid base with chasing jewel lights.
+  for (let j=0;j<=9;j++) for (let i=-25;i<=25;i++) {
+    const w = j<2?24:j>7?25:22;
+    if (Math.abs(i)>w) continue;
+    const y = 204+j*12+29*(1-(i/w)**2);
+    const trim = j<2 || j>7;
+    dot(i*10,y,trim?(j%2?5:6):4,trim?4:1,rise(.6+j*.035)*(trim?.86:.62));
+  }
+  for(let i=-5;i<=5;i++) {
+    const x=i*40, y=258+29*(1-(x/220)**2);
+    const p=twinkle(t,-i*.86,4);
+    star(x,y,bulbs[(i+5)%6],rise(1.08)*(.58+.42*p),.68+.36*p);
+  }
+  ctx.restore();
 }
 
 const globeCode = [
-  "# Build a snow globe", "globe = GlassSphere()", "globe.trace_rim(t)", "",
-  "# Stack the snowman", "for ball in snowman:", "    ball.form(t)", "",
-  "snowman.add_scarf()", "snowman.add_hat()", "",
-  "# Start the snowfall", "snow = Snowfall()", "globe.keep_inside(snow)", "",
-  "for flake in snow:", "    flake.drift(t)", "", "scene.hold()"
+  "# Moonlit snow globe", "globe = GlassSphere()", "globe.trace_rim(t)", "",
+  "grove = Pines(moon=True)", "for ball in snowman:", "    ball.form(t)", "",
+  "snowman.smile()", "snowman.add_scarf()", "snowman.add_hat()", "",
+  "snow = Snowfall()", "globe.keep_inside(snow)", "",
+  "for flake in snow:", "    flake.drift(t)", "", "lights.twinkle(t)"
 ];
 const globeCues = [
-  [0, 0], [globeBeats.glass, 1], [.75, 2], [1.19, 5], [globeBeats.body, 6],
-  [globeBeats.scarf, 8], [3.12, 9], [globeBeats.snow, 12],
-  [4.22, 13], [5.55, 15], [6.3, 16], [8.6, 18], [duration, 18]
+  [0,0], [.12,1], [.45,2], [.92,4], [1.28,5], [2,6], [2.95,8],
+  [3.12,9], [3.35,10], [3.7,12], [4.22,13], [5.55,15], [6.3,16], [8.6,18], [duration,18]
 ];
 
 const code = [
