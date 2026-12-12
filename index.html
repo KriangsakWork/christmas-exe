@@ -1007,18 +1007,16 @@ function drawSantaScene(t) {
   for (const [x,y] of [[-190,-110],[-98,-112],[80,-92],[121,86],[-91,149],[6,210]]) {
     sparkleStar(x,y,twinkle(t,x*.91,4.25));
   }
-  // A brief blink, then a wink directed at the viewer.
+  // Keep both eyes opaque regardless of the last sparkle.
+  ctx.globalAlpha = 1;
   ctx.fillStyle = "#150f20";
   for (const side of [-1,1]) {
-    const blink = 1-Math.abs(t-4.6)/.13;
-    const wink = side===1 ? 1-Math.abs(t-7.35)/.32 : 0;
-    const shut = Math.max(0,blink,wink);
     const x = side*53;
     ctx.beginPath();
-    ctx.ellipse(x,-9,14+shut*7,18-shut*13,0,0,tau);
+    ctx.ellipse(x,-9,14,18,0,0,tau);
     ctx.fill();
-    sprite(0,16,x-4,-15,1-shut);
-    sprite(0,16,x-4,-15,1-shut);
+    sprite(0,16,x-4,-15,1);
+    sprite(0,16,x-4,-15,1);
     ctx.globalAlpha = 1;
   }
   const smile = ramp(1.1,.6);
@@ -1050,7 +1048,7 @@ function drawSantaScene(t) {
 const santaCode = [
   "# A personal greeting", "santa = Santa()", "santa.look_at_you()", "",
   "santa.smile()", "santa.raise_hand()", "", "for beat in rhythm:",
-  "    santa.wave()", "    stars.twinkle()", "", "santa.wink()", "",
+  "    santa.wave()", "    stars.twinkle()", "", "santa.wave()", "",
   'print("Ho ho ho!")'
 ];
 const santaScript = {
